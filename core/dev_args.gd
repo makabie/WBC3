@@ -30,7 +30,8 @@ static func screenshot_if_requested(node: Node) -> void:
 	var args := parse()
 	if not args.has("screenshot"):
 		return
-	await node.get_tree().create_timer(float(args.get("screenshot-delay", "2.0"))).timeout
-	var image := node.get_viewport().get_texture().get_image()
+	var tree := node.get_tree()
+	await tree.create_timer(float(args.get("screenshot-delay", "2.0"))).timeout
+	var image := tree.root.get_texture().get_image()
 	if image:
 		image.save_png(args["screenshot"])

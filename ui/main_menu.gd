@@ -15,6 +15,9 @@ const MIN_PLAYERS := 2
 
 ## Host: startet automatisch, sobald so viele Spieler da sind (0 = aus).
 var _autostart_players := 0
+## Test-Argumente nur beim ersten Öffnen des Menüs auswerten
+## (nicht nochmal, wenn man nach einem Match zurückkommt).
+static var _dev_args_done := false
 
 
 func _ready() -> void:
@@ -49,6 +52,9 @@ func _ready() -> void:
 		_show_lobby()
 	else:
 		_show_start()
+		# z. B. „Verbindung zum Host getrennt“ aus dem Match
+		_set_status(Network.last_message)
+		Network.last_message = ""
 
 	_handle_dev_args()
 
@@ -126,6 +132,7 @@ func _on_joined() -> void:
 func _on_connection_failed(reason: String) -> void:
 	_show_start()
 	_set_status(reason)
+	Network.last_message = ""
 	%HostKnopf.disabled = false
 	%IpKnopf.disabled = false
 
@@ -245,6 +252,9 @@ func _own_ip_addresses() -> PackedStringArray:
 
 
 func _handle_dev_args() -> void:
+	if _dev_args_done:
+		return
+	_dev_args_done = true
 	var args := DevArgs.parse()
 	if args.has("name"):
 		%NameEingabe.text = args["name"]

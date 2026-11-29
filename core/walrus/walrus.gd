@@ -28,8 +28,9 @@ const FLAG_TUSK := 512
 @export var acceleration := 520.0
 ## Ab dieser Geschwindigkeit wird gebremst (außer beim Sprint)
 @export var max_speed := 300.0
-## Bremswirkung des Eises (klein = rutschig)
-@export var ice_damp := 0.5
+## Bremswirkung des Eises (klein = rutschig). Faustregel: Ein Stoß mit
+## Geschwindigkeit v rutscht etwa v ÷ ice_damp Pixel weit.
+@export var ice_damp := 1.5
 ## Wie schnell sich das Walross in die Laufrichtung dreht
 @export var turn_speed := 8.0
 
@@ -40,13 +41,13 @@ const FLAG_TUSK := 512
 ## Wer sprintet, ist so viel schwerer (schwer zu schubsen)
 @export var sprint_mass_factor := 2.5
 ## Stoß, den ein Sprint-Treffer dem anderen gibt
-@export var sprint_hit_push := 650.0
+@export var sprint_hit_push := 600.0
 
 @export_group("Stoßzahn-Hieb")
-@export var tusk_push := 420.0
+@export var tusk_push := 320.0
 @export var tusk_range := 72.0
 @export var tusk_cooldown := 1.0
-@export var tusk_lunge := 120.0
+@export var tusk_lunge := 100.0
 
 @export_group("Ankern")
 @export var anchor_duration := 0.6
@@ -92,6 +93,8 @@ var cry_cd := 0.0
 
 ## Nur auf Clients: zuletzt empfangener Zustand.
 var flags := FLAG_ALIVE
+## Geschwindigkeit – auf dem Host echt, auf Clients aus der Bewegung geschätzt.
+var velocity_estimate := Vector2.ZERO
 
 var _is_authority := true
 var _target_position := Vector2.ZERO
@@ -114,6 +117,11 @@ func _ready() -> void:
 	_name_label.text = display_name
 	_name_label.add_theme_color_override("font_color", color)
 	_target_position = position
+	if not _is_authority:
+		# Clients: Körper ganz aus der Physik-Welt nehmen. Sonst schreibt die
+		# Physik-Engine die alte Position immer wieder zurück und das Walross
+		# „klebt“ am Startpunkt, obwohl der Host neue Positionen schickt.
+		PhysicsServer2D.body_set_space(get_rid(), RID())
 
 
 ## Wird von der Herde direkt nach dem Erzeugen aufgerufen.
@@ -328,12 +336,16 @@ func apply_snapshot(pos: Vector2, new_facing: float, new_flags: int) -> void:
 func _process(delta: float) -> void:
 	if _is_authority:
 		flags = get_flags()
+		velocity_estimate = linear_velocity
 	else:
 		# Sanft zur Host-Position gleiten (bei großen Sprüngen direkt setzen).
+		var old_position := position
 		if position.distance_to(_target_position) > 200.0:
 			position = _target_position
 		else:
 			position = position.lerp(_target_position, 1.0 - exp(-25.0 * delta))
+		if delta > 0.0:
+			velocity_estimate = velocity_estimate.lerp((position - old_position) / delta, 0.3)
 		facing = lerp_angle(facing, _target_facing, 1.0 - exp(-25.0 * delta))
 	_visual.queue_redraw()
 

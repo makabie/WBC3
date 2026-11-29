@@ -17,7 +17,7 @@ const WALRUS_SCENE := preload("res://core/walrus/walrus.tscn")
 
 ## Battle Cry: Radius und Stoß pro Stufe (Grunzen, Brüllen, Urschrei).
 const CRY_RADIUS: Array[float] = [110.0, 180.0, 270.0]
-const CRY_PUSH: Array[float] = [380.0, 650.0, 1000.0]
+const CRY_PUSH: Array[float] = [260.0, 420.0, 640.0]
 const CRY_COLORS: Array[Color] = [Color(1, 1, 1, 0.7), Color(1, 0.85, 0.3, 0.85), Color(1, 0.3, 0.2, 1)]
 ## Schreie innerhalb dieses Zeitfensters zählen als „gleichzeitig“.
 const CRY_SIMULTANEOUS_WINDOW := 0.15
@@ -142,7 +142,7 @@ func _spawn(ids: PackedInt32Array, positions: Array, facings: Array) -> void:
 
 func _physics_process(delta: float) -> void:
 	if _local_bot and InputSync.active and randf() < 0.002:
-		InputSync.request_battle_cry(randi_range(1, 3), -10.0)
+		InputSync.request_battle_cry(randi_range(1, 3), 0.0)
 	if not multiplayer.is_server() or walruses.is_empty():
 		return
 	for id in _bot_ids:
@@ -184,6 +184,7 @@ func _on_battle_cry_requested(peer_id: int, level: int, loudness: float) -> void
 		_pending_since = Time.get_ticks_msec() / 1000.0
 	_pending_cries.append({"walrus": w, "level": clampi(level, 1, 3), "loudness": loudness})
 	_cry_fx.rpc(w.slot, level)
+	Stats.record_battle_cry(peer_id, level, loudness)
 	battle_cry_performed.emit(peer_id, level, loudness)
 
 
@@ -232,7 +233,9 @@ func _cry_fx(slot: int, level: int) -> void:
 func _bot_input(peer_id: int) -> Dictionary:
 	var me := get_walrus(peer_id)
 	if me == null or not me.alive:
-		return InputSync.EMPTY_INPUT
+		# Ausgeschieden (z. B. als Möwe): ziellos kreisen, ab und zu Leertaste
+		var t := Time.get_ticks_msec() / 1000.0 + peer_id % 100
+		return {"dir": Vector2.from_angle(t * 0.7), "sprint": randf() < 0.02, "tusk": false, "anchor": false}
 	var to_center := bot_center - me.position
 	var target_dir: Vector2
 	if to_center.length() > bot_safe_radius:
@@ -249,7 +252,7 @@ func _bot_input(peer_id: int) -> Dictionary:
 	_bot_state[peer_id] = state
 	var dir := (target_dir + Vector2.from_angle(state["wobble"]) * 0.4).normalized()
 	var aligned := Vector2.from_angle(me.facing).dot(target_dir) > 0.9
-	var moving_out := me.linear_velocity.dot(-to_center) > 150.0 and to_center.length() > bot_safe_radius * 1.2
+	var moving_out := me.velocity_estimate.dot(-to_center) > 150.0 and to_center.length() > bot_safe_radius * 1.2
 	return {
 		"dir": dir,
 		"sprint": aligned and randf() < 0.02,
@@ -261,4 +264,4 @@ func _bot_input(peer_id: int) -> Dictionary:
 func _bot_maybe_cry(peer_id: int, _delta: float) -> void:
 	var me := get_walrus(peer_id)
 	if me and me.can_battle_cry() and randf() < 0.002:
-		_on_battle_cry_requested(peer_id, randi_range(1, 3), -10.0)
+		_on_battle_cry_requested(peer_id, randi_range(1, 3), 0.0)

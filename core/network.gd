@@ -51,6 +51,11 @@ var local_name := "Walross"
 var lobby_mode_id := ""
 ## Läuft gerade ein Match? Dann nimmt der Host keine neuen Spieler auf.
 var in_game := false
+## Letzte Fehlermeldung (z. B. „Host weg“) – die Lobby zeigt sie an.
+var last_message := ""
+## Alle Spieler, die wir in dieser Sitzung gesehen haben – damit Namen und
+## Farben auch nach dem Verlassen noch in Punktetafel/Statistik stehen.
+var _known_players: Dictionary = {}
 
 
 func _ready() -> void:
@@ -83,15 +88,15 @@ func my_id() -> int:
 
 ## Farbe eines Spielers (Weiß, falls unbekannt).
 func player_color(peer_id: int) -> Color:
-	if players.has(peer_id):
-		return PLAYER_COLORS[players[peer_id]["color"] % PLAYER_COLORS.size()]
+	var info: Dictionary = players.get(peer_id, _known_players.get(peer_id, {}))
+	if info.has("color"):
+		return PLAYER_COLORS[info["color"] % PLAYER_COLORS.size()]
 	return Color.WHITE
 
 
 func player_name(peer_id: int) -> String:
-	if players.has(peer_id):
-		return players[peer_id]["name"]
-	return "???"
+	var info: Dictionary = players.get(peer_id, _known_players.get(peer_id, {}))
+	return info.get("name", "???")
 
 
 ## Neues Spiel hosten. Gibt OK oder einen Fehlercode zurück.
@@ -105,6 +110,7 @@ func host_game(player_name_text: String) -> Error:
 	multiplayer.multiplayer_peer = peer
 	local_name = _clean_name(player_name_text)
 	players = {1: {"name": local_name, "color": 0}}
+	_known_players = players.duplicate(true)
 	in_game = false
 	if not ModeRegistry.has_mode(lobby_mode_id) and not ModeRegistry.get_mode_ids().is_empty():
 		lobby_mode_id = ModeRegistry.get_mode_ids()[0]
@@ -135,6 +141,7 @@ func leave() -> void:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	players.clear()
+	_known_players.clear()
 	in_game = false
 
 
@@ -185,12 +192,14 @@ func _on_connected_to_server() -> void:
 
 func _on_connection_failed() -> void:
 	leave()
-	connection_failed.emit("Keine Verbindung zum Host möglich.")
+	last_message = "Keine Verbindung zum Host möglich."
+	connection_failed.emit(last_message)
 
 
 func _on_server_disconnected() -> void:
 	leave()
-	disconnected.emit("Die Verbindung zum Host wurde getrennt.")
+	last_message = "Die Verbindung zum Host wurde getrennt."
+	disconnected.emit(last_message)
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +237,7 @@ func _register(player_name_text: String, version: String) -> void:
 @rpc("authority", "reliable")
 func _rejected(reason: String) -> void:
 	leave()
+	last_message = reason
 	connection_failed.emit(reason)
 
 
@@ -241,6 +251,7 @@ func _welcome() -> void:
 @rpc("authority", "reliable", "call_local")
 func _sync_players(new_players: Dictionary) -> void:
 	players = new_players
+	_known_players.merge(new_players, true)
 	players_changed.emit()
 
 
