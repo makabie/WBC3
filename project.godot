@@ -17,6 +17,12 @@ config/icon="res://icon.svg"
 ; Pflicht für das Mikrofon (Battle Cry per Brüllen)
 driver/enable_input=true
 
+[autoload]
+
+ModeRegistry="*res://core/mode_registry.gd"
+Network="*res://core/network.gd"
+LanDiscovery="*res://core/lan_discovery.gd"
+
 [display]
 
 window/size/viewport_width=1280
