@@ -24,6 +24,7 @@ var _score_box: VBoxContainer
 var _message_label: Label
 var _ability_labels: Dictionary = {}
 var _charge_bar: ProgressBar
+var _mic_bar: ProgressBar
 var _popup_box: VBoxContainer
 var _end_panel: PanelContainer
 
@@ -153,6 +154,12 @@ func _update_abilities() -> void:
 	_set_ability("cry", flags & Walrus.FLAG_CRY_READY)
 	_charge_bar.visible = _cry_charge >= 0.0
 	_charge_bar.value = maxf(_cry_charge, 0.0) * 100.0
+	# Mikro-Pegel: rot, sobald es über der Schwelle ist
+	_mic_bar.visible = Mic.uses_mic() and Mic.calibrated
+	if _mic_bar.visible:
+		_mic_bar.value = maxf(Mic.current_db, _mic_bar.min_value)
+		var over := Mic.current_db >= Mic.threshold_db
+		_mic_bar.modulate = Color(1, 0.35, 0.25) if over else Color(0.4, 0.8, 1.0)
 
 
 func _set_ability(key: String, is_ready: bool) -> void:
@@ -221,6 +228,13 @@ func _build() -> void:
 	bottom.position.y = -12
 	bottom.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(bottom)
+	_mic_bar = ProgressBar.new()
+	_mic_bar.min_value = -60.0
+	_mic_bar.max_value = 0.0
+	_mic_bar.custom_minimum_size = Vector2(300, 8)
+	_mic_bar.show_percentage = false
+	_mic_bar.visible = false
+	bottom.add_child(_mic_bar)
 	_charge_bar = ProgressBar.new()
 	_charge_bar.custom_minimum_size = Vector2(300, 14)
 	_charge_bar.show_percentage = false

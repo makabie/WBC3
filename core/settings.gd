@@ -8,12 +8,14 @@ extends Node
 
 const PATH := "user://einstellungen.cfg"
 
+## Speicherort (Tests verwenden eine eigene Datei).
+var path := PATH
 var _config := ConfigFile.new()
 
 
 func _ready() -> void:
 	# Fehlt die Datei beim ersten Start, ist das normal.
-	_config.load(PATH)
+	_config.load(path)
 
 
 func get_value(section: String, key: String, default: Variant = null) -> Variant:
@@ -22,6 +24,6 @@ func get_value(section: String, key: String, default: Variant = null) -> Variant
 
 func set_value(section: String, key: String, value: Variant) -> void:
 	_config.set_value(section, key, value)
-	var err := _config.save(PATH)
+	var err := _config.save(path)
 	if err != OK:
 		push_warning("Einstellungen konnten nicht gespeichert werden (Fehler %d)." % err)

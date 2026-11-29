@@ -43,6 +43,8 @@ func _ready() -> void:
 	%NameEingabe.text = Settings.get_value("spieler", "name", "")
 	%IpEingabe.text = Settings.get_value("spieler", "letzte_ip", "")
 
+	%MikrofonBereich.add_child(MicPanel.new())
+
 	for mode_id in ModeRegistry.get_mode_ids():
 		%ModusAuswahl.add_item(ModeRegistry.get_mode_name(mode_id))
 		%ModusAuswahl.set_item_metadata(%ModusAuswahl.item_count - 1, mode_id)

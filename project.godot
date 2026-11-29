@@ -29,6 +29,7 @@ Network="*res://core/network.gd"
 LanDiscovery="*res://core/lan_discovery.gd"
 InputSync="*res://core/input_sync.gd"
 Stats="*res://core/stats.gd"
+Mic="*res://core/microphone.gd"
 
 [display]
 
