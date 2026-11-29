@@ -1,22 +1,261 @@
 extends Control
-## Hauptmenü / Lobby. Wird im nächsten Schritt zur richtigen Lobby ausgebaut.
-## Vorerst nur Test über Kommandozeile (siehe core/dev_args.gd).
+## Hauptmenü und Lobby.
+##
+## Zwei „Seiten“ in einer Szene:
+## - StartSeite: Name eingeben, hosten, Spiel suchen oder per IP beitreten
+## - LobbySeite: Spielerliste, Modus-Auswahl, Start (nur Host)
+##
+## Test-Argumente (siehe core/dev_args.gd):
+##   --name=Horst  --host  --join=IP  --autostart=3  --quit=SEKUNDEN
+
+## Szene, die den Match-Ablauf steuert (lädt dann den Modus).
+const MATCH_SCENE := "res://core/match/match.tscn"
+## Mindestens so viele Spieler braucht ein Match.
+const MIN_PLAYERS := 2
+
+## Host: startet automatisch, sobald so viele Spieler da sind (0 = aus).
+var _autostart_players := 0
 
 
 func _ready() -> void:
+	%HostKnopf.pressed.connect(_on_host_pressed)
+	%BeitretenKnopf.pressed.connect(_on_join_found_pressed)
+	%IpKnopf.pressed.connect(_on_join_ip_pressed)
+	%IpEingabe.text_submitted.connect(func(_t): _on_join_ip_pressed())
+	%BeendenKnopf.pressed.connect(func(): get_tree().quit())
+	%SpieleListe.item_selected.connect(func(_i): %BeitretenKnopf.disabled = false)
+	%SpieleListe.item_activated.connect(func(_i): _on_join_found_pressed())
+	%VerlassenKnopf.pressed.connect(_on_leave_pressed)
+	%StartKnopf.pressed.connect(_on_start_pressed)
+	%ModusAuswahl.item_selected.connect(_on_mode_selected)
+
+	Network.players_changed.connect(_update_lobby)
+	Network.lobby_changed.connect(_update_lobby)
+	Network.joined.connect(_on_joined)
+	Network.connection_failed.connect(_on_connection_failed)
+	Network.disconnected.connect(_on_disconnected)
+	Network.game_started.connect(_on_game_started)
+	LanDiscovery.hosts_changed.connect(_update_game_list)
+
+	%NameEingabe.text = Settings.get_value("spieler", "name", "")
+	%IpEingabe.text = Settings.get_value("spieler", "letzte_ip", "")
+
+	for mode_id in ModeRegistry.get_mode_ids():
+		%ModusAuswahl.add_item(ModeRegistry.get_mode_name(mode_id))
+		%ModusAuswahl.set_item_metadata(%ModusAuswahl.item_count - 1, mode_id)
+
+	# Kommen wir nach einem Match zurück, sind wir noch verbunden → Lobby zeigen.
+	if Network.is_online():
+		_show_lobby()
+	else:
+		_show_start()
+
+	_handle_dev_args()
+
+
+# ---------------------------------------------------------------------------
+# Seiten wechseln
+# ---------------------------------------------------------------------------
+
+func _show_start() -> void:
+	%StartSeite.visible = true
+	%LobbySeite.visible = false
+	%BeitretenKnopf.disabled = true
+	LanDiscovery.start_search()
+	_update_game_list()
+
+
+func _show_lobby() -> void:
+	%StartSeite.visible = false
+	%LobbySeite.visible = true
+	LanDiscovery.stop_search()
+	_set_status("")
+	_update_lobby()
+
+
+# ---------------------------------------------------------------------------
+# Startseite
+# ---------------------------------------------------------------------------
+
+func _entered_name() -> String:
+	var player_name: String = %NameEingabe.text.strip_edges()
+	Settings.set_value("spieler", "name", player_name)
+	return player_name
+
+
+func _on_host_pressed() -> void:
+	var err := Network.host_game(_entered_name())
+	if err != OK:
+		_set_status("Hosten fehlgeschlagen: %s. Läuft schon ein Spiel auf diesem PC?" % error_string(err))
+		return
+	_show_lobby()
+
+
+func _on_join_found_pressed() -> void:
+	var selected: PackedInt32Array = %SpieleListe.get_selected_items()
+	if selected.is_empty():
+		return
+	var host: Dictionary = %SpieleListe.get_item_metadata(selected[0])
+	_join(host["ip"])
+
+
+func _on_join_ip_pressed() -> void:
+	var ip: String = %IpEingabe.text.strip_edges()
+	if not ip.is_valid_ip_address():
+		_set_status("Das sieht nicht nach einer IP-Adresse aus (Beispiel: 192.168.0.10).")
+		return
+	Settings.set_value("spieler", "letzte_ip", ip)
+	_join(ip)
+
+
+func _join(ip: String) -> void:
+	var err := Network.join_game(ip, _entered_name())
+	if err != OK:
+		_set_status("Beitreten fehlgeschlagen: %s" % error_string(err))
+		return
+	_set_status("Verbinde mit %s ..." % ip)
+	%HostKnopf.disabled = true
+	%BeitretenKnopf.disabled = true
+	%IpKnopf.disabled = true
+
+
+func _on_joined() -> void:
+	_show_lobby()
+
+
+func _on_connection_failed(reason: String) -> void:
+	_show_start()
+	_set_status(reason)
+	%HostKnopf.disabled = false
+	%IpKnopf.disabled = false
+
+
+func _on_disconnected(reason: String) -> void:
+	_on_connection_failed(reason)
+
+
+func _update_game_list() -> void:
+	%SpieleListe.clear()
+	%BeitretenKnopf.disabled = true
+	for host in LanDiscovery.found_hosts.values():
+		var text := "%s  –  %s  –  %d/%d Spieler  –  %s" % [
+			host["name"], host["mode"], host["players"], host["max"], host["ip"]]
+		if host["in_game"]:
+			text += "  (Match läuft)"
+		var index: int = %SpieleListe.add_item(text)
+		%SpieleListe.set_item_metadata(index, host)
+		%SpieleListe.set_item_disabled(index, host["in_game"] or host["players"] >= host["max"])
+	if LanDiscovery.found_hosts.is_empty():
+		var index: int = %SpieleListe.add_item("Noch keine Spiele gefunden ...")
+		%SpieleListe.set_item_disabled(index, true)
+
+
+# ---------------------------------------------------------------------------
+# Lobby
+# ---------------------------------------------------------------------------
+
+func _update_lobby() -> void:
+	if not %LobbySeite.visible:
+		return
+	var host_name := Network.player_name(1)
+	if Network.is_host():
+		%LobbyInfo.text = "Du bist der Host. Andere finden dein Spiel automatisch oder per IP: %s" \
+			% ", ".join(_own_ip_addresses())
+	else:
+		%LobbyInfo.text = "Lobby von %s. Warte, bis der Host das Match startet." % host_name
+
+	%SpielerText.text = "Spieler (%d/%d):" % [Network.players.size(), Network.MAX_PLAYERS]
+	%SpielerListe.clear()
+	var ids := Network.players.keys()
+	ids.sort()
+	for peer_id in ids:
+		var text := Network.player_name(peer_id)
+		if peer_id == 1:
+			text += "  (Host)"
+		if peer_id == Network.my_id():
+			text += "  (du)"
+		var index: int = %SpielerListe.add_item(text)
+		%SpielerListe.set_item_custom_fg_color(index, Network.player_color(peer_id))
+
+	# Modus-Auswahl: nur der Host darf ändern.
+	%ModusAuswahl.disabled = not Network.is_host()
+	for i in %ModusAuswahl.item_count:
+		if %ModusAuswahl.get_item_metadata(i) == Network.lobby_mode_id:
+			%ModusAuswahl.select(i)
+	%ModusBeschreibung.text = ModeRegistry.get_mode_description(Network.lobby_mode_id)
+
+	var enough := Network.players.size() >= MIN_PLAYERS
+	%StartKnopf.visible = Network.is_host()
+	%StartKnopf.disabled = not enough
+	%StartKnopf.text = "Match starten!" if enough else "Warte auf Mitspieler (min. %d) ..." % MIN_PLAYERS
+
+	if Network.is_host() and _autostart_players > 0 and Network.players.size() >= _autostart_players:
+		_autostart_players = 0
+		_on_start_pressed()
+
+
+func _on_mode_selected(index: int) -> void:
+	Network.set_lobby_mode(%ModusAuswahl.get_item_metadata(index))
+
+
+func _on_start_pressed() -> void:
+	if Network.players.size() >= MIN_PLAYERS:
+		Network.start_game()
+
+
+func _on_leave_pressed() -> void:
+	Network.leave()
+	_show_start()
+	%HostKnopf.disabled = false
+	%IpKnopf.disabled = false
+
+
+func _on_game_started(mode_id: String) -> void:
+	print("[Lobby] Match startet: ", mode_id)
+	if ResourceLoader.exists(MATCH_SCENE):
+		get_tree().change_scene_to_file(MATCH_SCENE)
+	else:
+		_set_status("Match-Ablauf ist noch nicht eingebaut.")
+
+
+# ---------------------------------------------------------------------------
+# Hilfsfunktionen
+# ---------------------------------------------------------------------------
+
+func _set_status(text: String) -> void:
+	%StatusText.text = text
+
+
+## Eigene IPv4-Adressen im LAN (ohne 127.x und automatische 169.254.x).
+## Typische Heimnetz-Adressen (192.168.x, 10.x) zuerst – 172.x sind oft
+## virtuelle Adapter (WSL, Docker, VPN).
+func _own_ip_addresses() -> PackedStringArray:
+	var preferred := PackedStringArray()
+	var others := PackedStringArray()
+	for address in IP.get_local_addresses():
+		if address.split(".").size() != 4 or address.begins_with("127.") \
+				or address.begins_with("169.254."):
+			continue
+		if address.begins_with("192.168.") or address.begins_with("10."):
+			preferred.append(address)
+		else:
+			others.append(address)
+	preferred.append_array(others)
+	return preferred if not preferred.is_empty() else PackedStringArray(["127.0.0.1"])
+
+
+func _handle_dev_args() -> void:
 	var args := DevArgs.parse()
-	var player_name: String = args.get("name", "Walross")
-	Network.players_changed.connect(func(): print("[Test] Spieler: ", Network.players))
-	Network.joined.connect(func(): print("[Test] Beigetreten als ID ", Network.my_id()))
-	Network.connection_failed.connect(func(r): print("[Test] Fehlgeschlagen: ", r))
-	Network.disconnected.connect(func(r): print("[Test] Getrennt: ", r))
-	LanDiscovery.hosts_changed.connect(func(): print("[Test] Gefunden: ", LanDiscovery.found_hosts.values().map(func(h): return "%s @ %s (%d/%d, %s)" % [h.name, h.ip, h.players, h.max, h.mode])))
+	if args.has("name"):
+		%NameEingabe.text = args["name"]
+	if args.has("autostart"):
+		_autostart_players = int(args["autostart"])
 	if args.has("host"):
-		print("[Test] Host: ", error_string(Network.host_game(player_name)))
+		_on_host_pressed()
 	elif args.has("join"):
-		print("[Test] Join: ", error_string(Network.join_game(args["join"], player_name)))
-	elif args.has("search"):
-		LanDiscovery.start_search()
+		%IpEingabe.text = args["join"]
+		_join(args["join"])
+	DevArgs.screenshot_if_requested(self)
 	if args.has("quit"):
 		await get_tree().create_timer(float(args["quit"])).timeout
 		Network.leave()

@@ -19,6 +19,7 @@ driver/enable_input=true
 
 [autoload]
 
+Settings="*res://core/settings.gd"
 ModeRegistry="*res://core/mode_registry.gd"
 Network="*res://core/network.gd"
 LanDiscovery="*res://core/lan_discovery.gd"
