@@ -24,13 +24,13 @@ static func parse() -> Dictionary:
 	return result
 
 
-## --screenshot=PFAD: speichert nach 2 Sekunden ein Bildschirmfoto
+## --screenshot=PFAD: speichert ein Bildschirmfoto (nach --screenshot-delay=SEK, Standard 2)
 ## (nur mit Fenster, nicht mit --headless).
 static func screenshot_if_requested(node: Node) -> void:
 	var args := parse()
 	if not args.has("screenshot"):
 		return
-	await node.get_tree().create_timer(2.0).timeout
+	await node.get_tree().create_timer(float(args.get("screenshot-delay", "2.0"))).timeout
 	var image := node.get_viewport().get_texture().get_image()
 	if image:
 		image.save_png(args["screenshot"])

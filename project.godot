@@ -23,6 +23,7 @@ Settings="*res://core/settings.gd"
 ModeRegistry="*res://core/mode_registry.gd"
 Network="*res://core/network.gd"
 LanDiscovery="*res://core/lan_discovery.gd"
+InputSync="*res://core/input_sync.gd"
 
 [display]
 
