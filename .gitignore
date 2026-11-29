@@ -1,0 +1,18 @@
+# Godot 4: automatisch erzeugte Daten (werden beim Öffnen neu angelegt)
+.godot/
+/android/
+
+# Export-Ergebnisse
+/build/
+*.exe
+*.x86_64
+*.pck
+
+# Betriebssystem / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.tmp
+
+# Lokales Werkzeug (nicht Teil des Spiels)
+.submarine/
