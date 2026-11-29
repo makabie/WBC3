@@ -97,6 +97,7 @@ var flags := FLAG_ALIVE
 var velocity_estimate := Vector2.ZERO
 
 var _is_authority := true
+var _prev_flags := FLAG_ALIVE
 var _target_position := Vector2.ZERO
 var _target_facing := 0.0
 ## Die Herde liefert Nachbarn für den Stoßzahn-Hieb.
@@ -347,10 +348,27 @@ func _process(delta: float) -> void:
 		if delta > 0.0:
 			velocity_estimate = velocity_estimate.lerp((position - old_position) / delta, 0.3)
 		facing = lerp_angle(facing, _target_facing, 1.0 - exp(-25.0 * delta))
+	_play_state_sounds()
 	_visual.queue_redraw()
+
+
+## Sounds, wenn ein Zustand neu beginnt (läuft auf allen PCs gleich).
+func _play_state_sounds() -> void:
+	var started := flags & ~_prev_flags
+	_prev_flags = flags
+	if started & FLAG_SPRINT:
+		Sfx.play("sprint", -4.0)
+	if started & FLAG_TUSK:
+		Sfx.play("hieb", -2.0)
+	if started & FLAG_ANCHOR:
+		Sfx.play("anker", -6.0)
+	if started & FLAG_SLIP:
+		Sfx.play("rutschen")
 
 
 func _on_alive_changed() -> void:
 	_name_label.visible = alive
-	if not alive and herd:
-		herd.spawn_splash(position)
+	if not alive:
+		Sfx.play("platsch")
+		if herd:
+			herd.spawn_splash(position)

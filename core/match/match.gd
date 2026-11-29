@@ -62,7 +62,7 @@ func _ready() -> void:
 		Stats.reset(ids)
 		mode.round_finished.connect(_on_round_finished)
 		mode.points_awarded.connect(_on_points_awarded)
-		mode.announcement.connect(func(text, duration): _show_message.rpc(text, duration))
+		mode.announcement.connect(func(text, duration): _show_message.rpc(text, duration, ""))
 		Network.player_left.connect(_on_player_left)
 		_ready_peers[1] = true
 		_wait_for_players()
@@ -101,11 +101,11 @@ func _next_round() -> void:
 	mode.prepare_round(round_number)
 	var countdown: float = mode.get_setting("countdown", 3.0)
 	for i in range(ceili(countdown), 0, -1):
-		_show_message.rpc(str(i), 0.9)
+		_show_message.rpc(str(i), 0.9, "countdown")
 		await get_tree().create_timer(1.0).timeout
 		if match_over:
 			return
-	_show_message.rpc("LOS!", 0.8)
+	_show_message.rpc("LOS!", 0.8, "los")
 	_round_running = true
 	mode.begin_round()
 
@@ -120,7 +120,7 @@ func _on_round_finished(winner_id: int) -> void:
 		text = "%s gewinnt die Runde!" % Network.player_name(winner_id)
 	_sync_scores.rpc(scores)
 	print("[Match] Runde %d: %s  Punkte: %s" % [round_number, text, scores])
-	_show_message.rpc(text, ROUND_RESULT_TIME)
+	_show_message.rpc(text, ROUND_RESULT_TIME, "rundensieg" if winner_id != 0 else "")
 	await get_tree().create_timer(ROUND_RESULT_TIME).timeout
 	mode.end_round()
 	if match_over:
@@ -145,7 +145,7 @@ func _on_player_left(peer_id: int) -> void:
 		return
 	mode.on_player_left(peer_id)
 	if Network.players.size() < 2:
-		_show_message.rpc("Zu wenige Walrosse übrig!", 3.0)
+		_show_message.rpc("Zu wenige Walrosse übrig!", 3.0, "")
 		_end_match()
 
 
@@ -200,8 +200,10 @@ func _sync_scores(new_scores: Dictionary) -> void:
 
 
 @rpc("authority", "reliable", "call_local")
-func _show_message(text: String, duration: float) -> void:
+func _show_message(text: String, duration: float, sound: String = "") -> void:
 	hud.show_message(text, duration)
+	if sound != "":
+		Sfx.play(sound, 0.0, 0.0)
 
 
 @rpc("authority", "reliable", "call_local")
@@ -213,6 +215,7 @@ func _points_popup(peer_id: int, points: int, reason: String) -> void:
 func _show_match_end(winner_id: int) -> void:
 	match_over = true
 	Engine.time_scale = 1.0
+	Sfx.play("fanfare", 0.0, 0.0)
 	hud.show_match_end(winner_id, scores)
 
 

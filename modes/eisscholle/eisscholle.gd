@@ -293,6 +293,7 @@ func _reset_round() -> void:
 func _set_segments(indices: PackedInt32Array, state: int) -> void:
 	for i in indices:
 		floe.set_segment_state(i, state)
+	Sfx.play("riss" if state == 1 else "bruch", -8.0 if state == 1 else -3.0)
 
 
 @rpc("authority", "reliable", "call_local")
@@ -308,6 +309,7 @@ func _set_slowmo(enabled: bool) -> void:
 @rpc("authority", "reliable", "call_local")
 func _spawn_fish(id: int, pos: Vector2, owner_id: int) -> void:
 	fish[id] = {"pos": pos, "age": 0.0, "owner": owner_id}
+	Sfx.play("fisch")
 
 
 @rpc("authority", "reliable", "call_local")
