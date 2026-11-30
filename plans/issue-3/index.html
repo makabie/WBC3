@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan #3 – Inszenierung: Intro, Ansager, Siegerehrung</title>
+<style>
+:root { --bg:#f7f9fc; --fg:#1b2533; --muted:#55657a; --card:#ffffff; --line:#d3dde8; --accent:#0b63b0; --soft:#e4effa; --code:#eef2f7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0f1620; --fg:#e3eaf3; --muted:#9fb0c4; --card:#172130; --line:#2c3b4f; --accent:#7cbcf5; --soft:#1c3048; --code:#111a26; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; overflow-wrap:break-word; }
+main { max-width:820px; margin:0 auto; padding:24px 18px 80px; }
+header { padding:44px 0 12px; }
+h1 { font-size:clamp(1.8rem,6vw,2.6rem); line-height:1.15; margin:0 0 14px; }
+h2 { font-size:1.5rem; margin:0 0 14px; }
+h3 { font-size:1.2rem; margin:30px 0 8px; }
+h4 { font-size:1rem; margin:22px 0 4px; color:var(--accent); }
+.lead { font-size:1.15rem; color:var(--muted); }
+main > section { margin-top:60px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin:22px 0; }
+.card > h3 { margin-top:0; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; font-size:.84rem; line-height:1.5; }
+code { font-family:ui-monospace,Consolas,monospace; font-size:.9em; }
+pre code { font-size:1em; }
+table { border-collapse:collapse; width:100%; font-size:.94rem; table-layout:fixed; }
+th,td { text-align:left; vertical-align:top; padding:9px 8px; border-bottom:1px solid var(--line); }
+svg { display:block; width:100%; max-width:460px; height:auto; margin:24px auto; }
+svg text { font-family:system-ui,sans-serif; fill:var(--fg); font-size:13px; }
+svg .m { fill:var(--muted); font-size:12px; }
+svg .b { font-weight:700; }
+svg .box { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+svg .new { fill:var(--soft); stroke:var(--accent); stroke-width:1.5; }
+svg .a { stroke:var(--accent); stroke-width:2; fill:none; }
+svg .h { fill:var(--accent); }
+li { margin:5px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+<h1>Episches Intro, Ansager &amp; Siegerehrung</h1>
+<p class="lead">Wer das Spiel startet, erlebt ein vertontes Intro. Im Match kommentiert eine Ansagerstimme die großen Momente. Am Ende des Abends startet der Host für alle eine Siegerehrung mit Podest und Sonderpreisen.</p>
+</header>
+
+<section id="problem">
+<h2>1. Problem</h2>
+<ul>
+<li><strong>Kein Auftakt:</strong> <code>run/main_scene</code> zeigt direkt auf <code>ui/main_menu.tscn</code>.</li>
+<li><strong>Keine Stimme, keine Musik:</strong> <code>core/sfx.gd</code> spielt nur kurze Effekte. Die 15 Sounds erzeugt <code>tools/platzhalter_sounds.py</code>. Große Momente laufen stumm oder als reiner Text („SUDDEN DEATH!“).</li>
+<li><strong>Kein Abend:</strong> <code>Stats.reset()</code> läuft bei jedem Matchstart, die Werte sind danach weg. Alles hängt an der Peer-ID, und die ändert sich bei jedem Neuverbinden. „… des Abends“ lässt sich so nicht ermitteln.</li>
+<li><strong>Ein Wert fehlt:</strong> Für die „fleißigste Geister-Möwe“ zählt heute niemand die Fische mit.</li>
+<li><strong>Namen sind nicht eindeutig:</strong> Wer keinen Namen eingibt, heißt „Walross“. Zwei davon wären auf dem Podest nicht zu unterscheiden.</li>
+</ul>
+<p>Schon vorhanden und genutzt: Das Signal <code>WalrusHerd.battle_cry_performed</code> ist im Code ausdrücklich „für Statistik / Ansager“ vorgesehen. Der Endbildschirm in <code>match_hud.gd</code> hat bereits einen Host-Knopf.</p>
+</section>
+
+<section id="ansatz">
+<h2>2. Ansatz</h2>
+<p>Die bestehende Regel bleibt: <strong>Der Host entscheidet, alle PCs zeigen an.</strong> Drei kleine Autoloads kommen hinzu: <code>Announcer</code> (Stimme), <code>Music</code> (Musik) und <code>Evening</code> (Abend-Wertung). Zwei Szenen kommen hinzu: Intro und Siegerehrung. Alle gesprochenen Texte stehen in <code>config/stimme.cfg</code>; dieselbe Datei liefert die Untertitel im Spiel und die Vorlage für Piper. Übers Netz gehen nur Schlüssel wie <code>"urschrei"</code>, nie Ton.</p>
+
+<svg viewBox="0 0 360 640" role="img" aria-label="Datenfluss: Intro, Menü, Match mit Ansager, Abend-Wertung und Siegerehrung">
+  <rect class="new" x="80" y="10" width="200" height="50" rx="8"/>
+  <text class="b" x="180" y="31" text-anchor="middle">Intro (neu)</text>
+  <text class="m" x="180" y="49" text-anchor="middle">lokal, jede Taste überspringt</text>
+  <path class="a" d="M180 60 V84"/><path class="h" d="M174 82 L186 82 L180 92 Z"/>
+
+  <rect class="box" x="80" y="92" width="200" height="50" rx="8"/>
+  <text class="b" x="180" y="113" text-anchor="middle">Hauptmenü / Lobby</text>
+  <text class="m" x="180" y="131" text-anchor="middle">Host startet Match</text>
+  <path class="a" d="M180 142 V166"/><path class="h" d="M174 164 L186 164 L180 174 Z"/>
+
+  <rect class="box" x="20" y="174" width="320" height="72" rx="8"/>
+  <text class="b" x="180" y="196" text-anchor="middle">Match auf dem Host</text>
+  <text class="m" x="180" y="215" text-anchor="middle">Modus meldet callout("doppel_platsch")</text>
+  <text class="m" x="180" y="233" text-anchor="middle">Herde meldet Battle Cry Stufe 3</text>
+  <path class="a" d="M180 246 V290"/><path class="h" d="M174 288 L186 288 L180 298 Z"/>
+  <text class="m" x="192" y="273">RPC: nur der Schlüssel</text>
+
+  <rect class="new" x="20" y="298" width="320" height="66" rx="8"/>
+  <text class="b" x="180" y="320" text-anchor="middle">Announcer auf jedem PC (neu)</text>
+  <text class="m" x="180" y="338" text-anchor="middle">Warteschlange → Stimme + Text</text>
+  <text class="m" x="180" y="355" text-anchor="middle">config/stimme.cfg, assets/voice/</text>
+  <path class="a" d="M180 364 V408"/><path class="h" d="M174 406 L186 406 L180 416 Z"/>
+  <text class="m" x="192" y="391">Match vorbei</text>
+
+  <rect class="new" x="20" y="416" width="320" height="66" rx="8"/>
+  <text class="b" x="180" y="438" text-anchor="middle">Evening auf dem Host (neu)</text>
+  <text class="m" x="180" y="456" text-anchor="middle">addiert Siege, Punkte, Statistik</text>
+  <text class="m" x="180" y="473" text-anchor="middle">speichert in user://abend.cfg</text>
+  <path class="a" d="M180 482 V526"/><path class="h" d="M174 524 L186 524 L180 534 Z"/>
+  <text class="m" x="192" y="509">Host drückt den Knopf</text>
+
+  <rect class="new" x="20" y="534" width="320" height="66" rx="8"/>
+  <text class="b" x="180" y="556" text-anchor="middle">Siegerehrung bei allen (neu)</text>
+  <text class="m" x="180" y="574" text-anchor="middle">Sonderpreise → Podest → Häuptling</text>
+  <text class="m" x="180" y="591" text-anchor="middle">danach zurück zur Lobby</text>
+  <text class="m" x="180" y="626" text-anchor="middle">Blau hinterlegt = neu</text>
+</svg>
+
+<p>Die Arbeit teilt sich in drei Pakete, jedes ein eigener Pull Request. Paket 2 und 3 brauchen beide Paket 1, sind aber voneinander unabhängig.</p>
+</section>
+
+<section id="aenderungen">
+<h2>3. Änderungen je Bereich</h2>
+
+<section class="card" id="stimme-ansager">
+<h3>Paket 1: Stimme &amp; Ansager</h3>
+
+<h4>Texte – config/stimme.cfg (neu)</h4>
+<p>Wird über den vorhandenen Exportfilter <code>config/*.cfg</code> ausgeliefert. <code>[aussprache]</code> überschreibt nur den gesprochenen Text, falls Piper etwas falsch betont.</p>
+<pre><code>[intro]
+intro_1="In einer Welt aus Eis … gibt es nur einen Schrei."
+intro_2="Einst lebten die Walrosse in Frieden. Satt. Rund. Und ein bisschen faul."
+intro_3="Doch dann begann die Scholle zu schmelzen. Und es wurde … eng."
+intro_4="Freunde wurden Rivalen. Stoßzähne wurden Schwerter. Fische … blieben Fische."
+intro_5="Nur einer kann als Letzter auf dem Eis stehen."
+intro_6="Holt tief Luft. Walross … Battle … Cry!"
+
+[ansager]
+doppel_platsch="DOPPEL-PLATSCH!"
+schollenbruch="SCHOLLENBRUCH!"
+urschrei="URSCHREI!"
+letztes_walross="LETZTES WALROSS!"
+sudden_death="SUDDEN DEATH!"
+
+[siegerehrung]
+ehrung_start="Walrosse! Die Stunde der Wahrheit ist gekommen."
+preis_schrei="Der lauteste Schrei des Abends."
+preis_rausschubser="Die meisten Rausschubser."
+preis_selbst="Die meisten Selbst-Platscher."
+preis_moewe="Die fleißigste Geister-Möwe."
+haeuptling="Verneigt euch vor dem Walross-Häuptling des Abends!"
+
+[aussprache]
+doppel_platsch="Doppel-Platsch!"
+sudden_death="Sadden Dess!"</code></pre>
+
+<h4>Erzeugen – tools/stimme_erzeugen.py (neu) und assets/voice/</h4>
+<ul>
+<li>Liest <code>config/stimme.cfg</code> (Python-<code>configparser</code>: UTF-8, nur <code>=</code> als Trenner, keine Interpolation, Anführungszeichen entfernen) und ruft je Schlüssel <code>python -m piper</code> auf. Ergebnis: <code>assets/voice/&lt;schlüssel&gt;.wav</code>, 22 050 Hz mono. Stimme: <code>de_DE-thorsten-high</code>.</li>
+<li>Pathos ohne Zusatzpakete: Pegel normalisieren und die Abtastrate im WAV-Kopf um rund 8 % senken (tiefer und langsamer). Rufe werden schneller gesprochen als die Erzählung (<code>--length-scale</code>).</li>
+<li>Optionen: <code>--nur schlüssel</code> erzeugt einen Text neu; <code>--pruefen</code> meldet fehlende oder überzählige Dateien, ganz ohne Piper.</li>
+<li>Das Stimmmodell liegt außerhalb des Projekts (<code>~/.cache/walross-piper</code>) und kommt nicht ins Repo. WAV- und <code>.import</code>-Dateien werden eingecheckt.</li>
+<li>Das verlinkte Piper-Projekt hat einen Nachfolger (<code>OHF-Voice/piper1-gpl</code>, Paket <code>piper-tts</code>). Die benutzte Version wird im Skript festgehalten. Lizenz von Werkzeug und Stimme (Modellkarte) beim Umsetzen prüfen und im README nennen.</li>
+</ul>
+
+<h4>Announcer – core/announcer.gd (neu, Autoload)</h4>
+<pre><code>signal line_started(text: String, duration: float)
+func say(key: String) -> void      # unbekannter Schlüssel: nichts tun
+func get_text(key: String) -> String
+func get_length(key: String) -> float  # 0 = keine Audiodatei
+func stop() -> void                # leert auch die Warteschlange</code></pre>
+<ul>
+<li>Nur ein Ruf zur Zeit, höchstens zwei wartend. Wartet ein Ruf länger als 2 s, verfällt er. <code>urschrei</code> wird verworfen, wenn gerade gesprochen wird, und kommt höchstens alle 3 s.</li>
+<li>Zeitmessung über <code>Time.get_ticks_msec()</code>, weil die Zeitlupe <code>Engine.time_scale</code> ändert.</li>
+<li>Fehlt die Audiodatei, erscheint trotzdem der Text (1,2 s). Lautstärke folgt <code>Sfx.volume</code>.</li>
+</ul>
+
+<h4>Match und Modus</h4>
+<p>Neues Signal in <code>GameMode</code>, verteilt von <code>match.gd</code> wie schon <code>announcement</code>:</p>
+<pre><code># game_mode.gd
+## Host: Ansager-Ruf (Schlüssel aus config/stimme.cfg) bei allen.
+signal callout(key: String)
+
+# match.gd, im Host-Zweig von _ready()
+mode.callout.connect(func(key): _callout.rpc(key))
+if mode.herd:   # gilt so für jeden Modus mit Herde
+    mode.herd.battle_cry_performed.connect(func(_id, level, _db):
+        if level >= 3: _callout.rpc("urschrei"))
+
+@rpc("authority", "reliable", "call_local")
+func _callout(key: String) -> void:
+    Announcer.say(key)</code></pre>
+<table>
+<thead><tr><th>Ruf</th><th>Auslöser (alles auf dem Host)</th></tr></thead>
+<tbody>
+<tr><td>Doppel-Platsch</td><td><code>eisscholle.gd</code>, <code>_walrus_fell</code>: zweiter Sturz binnen 1 s; vor <code>_check_round_over()</code>. Danach zurücksetzen, damit ein dritter Sturz nicht doppelt ruft.</td></tr>
+<tr><td>Schollenbruch</td><td><code>_update_shrinking</code>: erster Riss, einmal pro Runde</td></tr>
+<tr><td>Urschrei</td><td>Battle Cry Stufe 3 (siehe oben)</td></tr>
+<tr><td>Letztes Walross</td><td><code>_check_round_over</code>: Runde endet mit genau einem Überlebenden</td></tr>
+<tr><td>Sudden Death</td><td>ersetzt das bisherige <code>announcement.emit("SUDDEN DEATH!", 2.0)</code></td></tr>
+</tbody>
+</table>
+<ul>
+<li><code>match_hud.gd</code>: eigenes Label <code>_callout_label</code> im oberen Drittel, kurz aufploppend, gespeist von <code>Announcer.line_started</code>. Countdown und Rundensieger in der Mitte bleiben unberührt.</li>
+<li>Rundenzustände werden in <code>prepare_round()</code> zurückgesetzt. <code>match.gd</code> ruft in <code>_exit_tree()</code> <code>Announcer.stop()</code> auf.</li>
+<li>Neuer RPC, deshalb <code>PROTOCOL_VERSION</code> um eins erhöhen (heute <code>"0.1"</code>).</li>
+</ul>
+
+<h4>Musik – core/music.gd (neu, Autoload) und tools/musik.py</h4>
+<p><code>Music.play(name, loop)</code> und <code>Music.stop(fade)</code>; sucht <code>assets/music/&lt;name&gt;.ogg</code>, sonst <code>.wav</code>, und spielt 10 dB leiser als die Stimme. <code>tools/musik.py</code> erzeugt nach dem Muster von <code>platzhalter_sounds.py</code> zwei Stücke: <code>intro</code> (45 s, tiefe Pauken, Bläser, Chorflächen) und <code>siegerehrung</code> (30 s, Schleife). Siehe offene Frage 1.</p>
+<p><strong>README:</strong> Abschnitte „Texte und Stimme ändern“ und „Quellen und Lizenzen“, neue Zeile <code>callout.emit(key)</code> in Abschnitt 12, Projektaufbau.</p>
+</section>
+
+<section class="card" id="intro">
+<h3>Paket 2: Intro</h3>
+<h4>Ablauf – ui/intro.tscn und ui/intro.gd (neu)</h4>
+<p><code>project.godot</code>: <code>run/main_scene</code> zeigt auf <code>res://ui/intro.tscn</code>. Das Intro läuft bei jedem Start und wechselt danach ins Hauptmenü. Die Rückkehr aus einem Match geht weiter direkt in die Lobby, weil <code>LOBBY_SCENE</code> unverändert bleibt.</p>
+<pre><code>## Bild, Text-Schlüssel, Mindestdauer, Kamerafahrt
+const SCENES := [
+  {"bild": "bild_1", "text": "intro_1", "dauer": 6.0, "von": ..., "nach": ...},
+  # … sechs Szenen, Mindestdauer zusammen rund 38 s
+]
+# Dauer einer Szene = max(dauer, Announcer.get_length(text) + 0.6)</code></pre>
+<ul>
+<li><strong>Bilder:</strong> sechs eigene SVG-Bilder (1920 × 1080) in <code>assets/intro/</code>: Eiswüste, zufriedene Herde, schmelzende Scholle, Duell, einsamer Sieger, brüllendes Walross mit Titel. Nur Formen und Verläufe, kein SVG-Text und keine Filter. Wer eigene Bilder will, legt <code>bild_1.png</code> oder <code>.jpg</code> daneben; diese gehen vor.</li>
+<li><strong>Kamerafahrt:</strong> Jedes Bild zoomt und schwenkt langsam (Tween auf Skalierung und Position, 100 → 115 %, nie mit sichtbarem Rand), dazwischen 0,8 s Überblendung. Schwarze Balken, Untertitel aus <code>stimme.cfg</code>, Musik <code>intro</code>.</li>
+<li><strong>Überspringen:</strong> jede Taste (außer F11, schaltet Vollbild) oder Mausklick, ohne Tastenwiederholungen und erst nach 0,3 s. Blendet in 0,3 s aus, stoppt Stimme und Musik. Hinweis „Beliebige Taste = überspringen“ unten rechts.</li>
+<li><strong>Tests und Bots bleiben schnell:</strong> mit <code>--headless</code> oder irgendeinem Test-Argument geht es sofort ins Menü. Neues Argument <code>--intro</code> erzwingt das Intro, auch mit <code>--screenshot</code>. Alle übrigen Argumente wertet weiter das Menü aus.</li>
+</ul>
+<p><strong>README:</strong> Überspringen in Abschnitt 4, <code>--intro</code> in Abschnitt 7, Bildquelle, Projektaufbau.</p>
+</section>
+
+<section class="card" id="siegerehrung">
+<h3>Paket 3: Abend-Wertung &amp; Siegerehrung</h3>
+<h4>Daten – core/evening.gd (neu, Autoload)</h4>
+<pre><code># Name → Zeile
+{"name": "Horst", "color": 3, "peer_id": 1,
+ "match_siege": 2, "runden_siege": 11, "punkte": 47,
+ "rausschubser": 14, "selbst_platscher": 3,
+ "fische": 9, "lautester_schrei": -6.5}
+
+func record_match(winner_id: int, scores: Dictionary, stats: Dictionary) -> void
+func ranking() -> Array          # sortierte Zeilen
+func awards() -> Array           # vier Preise: titel, namen, wert
+func start_ceremony() -> void    # Host: Daten per RPC an alle
+func reset() -> void             # „Neuer Abend“</code></pre>
+<ul>
+<li><strong>Schlüssel ist der Spielername.</strong> Er übersteht Neuverbinden, anders als die Peer-ID. Dafür macht der Host Namen in <code>Network._register</code> eindeutig: Das zweite „Walross“ heißt „Walross 2“ (höchstens <code>MAX_NAME_LENGTH</code> Zeichen, bei Bedarf kürzen). Verglichen wird nur mit aktuell verbundenen Spielern, ohne Groß-/Kleinschreibung; die Zeile wird ebenso gesucht. Mitten im Match kann niemand beitreten, daher sind Namen je Match eindeutig.</li>
+<li>Zähler werden addiert, <code>lautester_schrei</code> ist das Maximum. Alle Werte kommen aus <code>scores</code> und <code>Stats.data</code>, auch für Spieler, die vorzeitig gingen (Name und Farbe aus <code>Network</code>, das sie sich merkt).</li>
+<li>Der Host speichert nach jedem Match nach <code>user://abend.cfg</code> und lädt beim Programmstart. Ein Absturz kostet so nicht den Abend. Ein Stand, der älter als 12 Stunden ist, wird verworfen. Wie bei <code>Settings</code> ist der Pfad für Tests austauschbar.</li>
+<li><strong>Preise:</strong> lautester Schrei, meiste Rausschubser, meiste Selbst-Platscher, meiste geworfene Fische. Bei Gleichstand teilen sich alle den Preis. Ohne Wert (0 bzw. −100 dB) heißt es „nicht vergeben“.</li>
+<li><code>core/stats.gd</code>: <code>"fische": 0</code> in <code>DEFAULTS</code> samt Kommentar. <code>eisscholle.gd</code> zählt in <code>_update_gulls</code> beim Abwurf: <code>Stats.add(id, "fische")</code>.</li>
+</ul>
+
+<h4>Auslösen</h4>
+<pre><code># match.gd – _end_match(regular := true)
+Evening.record_match(winner if regular else 0, scores, Stats.data)  # vor _show_match_end</code></pre>
+<ul>
+<li>Bricht ein Match ab („Zu wenige Walrosse übrig!“), ruft <code>_on_player_left</code> <code>_end_match(false)</code> auf: Punkte und Statistik zählen, ein Matchsieg nicht.</li>
+<li><strong>Endbildschirm</strong> (nur Host): zweiter Knopf „Siegerehrung starten“ neben „Zurück zur Lobby“.</li>
+<li><strong>Lobby</strong> (nur Host, ab einem gewerteten Match): „Siegerehrung starten“ und „Neuer Abend“ (mit Rückfrage), dazu die Zahl der gewerteten Matches.</li>
+<li><code>start_ceremony()</code> setzt <code>Network.in_game = true</code> (niemand platzt herein) und sendet Rangliste und Preise an alle. Match und Lobby hören auf <code>Evening.ceremony_started</code> und wechseln die Szene, genau wie bei <code>Network.game_started</code>.</li>
+</ul>
+
+<h4>Anzeige – ui/award_ceremony.tscn und .gd (neu)</h4>
+<ol>
+<li>Begrüßung, dann vier Sonderpreise nacheinander, je rund 4 s: Stimme, Titel, Porträt, Name, Wert.</li>
+<li>Podest: Platz 3, 2, 1 fahren nacheinander hoch (nur vorhandene Plätze), dazu <code>fanfare</code>.</li>
+<li>„NAME – Walross-Häuptling des Abends“ mit Konfetti. Am Schluss stehen Podest und alle Preise gemeinsam auf dem Schirm.</li>
+</ol>
+<ul>
+<li>Jeder PC spielt den Ablauf aus denselben Daten selbst ab. Der Host kann jederzeit „Zurück zur Lobby“ drücken (<code>Network.return_to_lobby()</code>), Clients verlassen mit zweimal Esc. <code>Network.disconnected</code> führt ins Menü.</li>
+<li><strong>Porträts:</strong> neuer Baustein <code>ui/player_portrait.gd</code>, die einzige Stelle, die Gesichter zeichnet: Foto aus #2, falls #2 beim Umsetzen gemerged ist, sonst ein gezeichnetes Walross in Spielerfarbe. Ebenso spielt der Preis für den lautesten Schrei die Aufnahme aus #2, falls vorhanden, sonst <code>schrei_3</code>. Für Spieler, die nicht mehr verbunden sind, gilt derselbe Ersatz, falls #2 nichts liefert.</li>
+<li>Namen spricht die Stimme nicht, weil sie vorher unbekannt sind; sie stehen groß im Bild.</li>
+</ul>
+<p>Neue RPCs, deshalb <code>PROTOCOL_VERSION</code> erneut erhöhen. <strong>README:</strong> Abschnitt „Siegerehrung“, Projektaufbau, Speicherort <code>abend.cfg</code>.</p>
+</section>
+</section>
+
+<section id="fragen">
+<h2>4. Offene Entscheidungen</h2>
+<div class="card">
+<h3>Frage 1: Woher kommt die Musik?</h3>
+<ul>
+<li><strong>A – selbst erzeugt</strong> (<code>tools/musik.py</code>): keine Lizenzfragen, offline und reproduzierbar. Klingt nach Synthesizer.</li>
+<li><strong>B – freies Stück (CC0/CC-BY):</strong> klingt deutlich epischer. Jemand muss es anhören, auswählen und die Lizenz prüfen.</li>
+</ul>
+<p><strong>Empfehlung: A.</strong> Wer ein schöneres Stück findet, legt es als <code>assets/music/intro.ogg</code> ab (geht vor) und ergänzt die Quelle im README. Für B bitte das gewünschte Stück im Pull Request nennen.</p>
+</div>
+<div class="card">
+<h3>Frage 2: Wer ist Häuptling?</h3>
+<ul>
+<li><strong>A – Matchsiege</strong>, dann Rundensiege, dann Punkte: passt zur Wertung im Match; wer später kommt, hat weniger Chancen.</li>
+<li><strong>B – Gesamtpunkte:</strong> belohnt auch Rausschubser; viele Runden zählen mehr als gewonnene Matches.</li>
+</ul>
+<p><strong>Empfehlung: A.</strong> Bei völligem Gleichstand entscheidet die alphabetische Reihenfolge, damit alle PCs dasselbe zeigen.</p>
+</div>
+<p>Ohne Antwort gilt jeweils die Empfehlung.</p>
+</section>
+
+<section id="risiken">
+<h2>5. Risiken</h2>
+<table>
+<thead><tr><th>Risiko</th><th>Umgang</th></tr></thead>
+<tbody>
+<tr><td>Piper oder Stimmmodell lassen sich beim Umsetzen nicht laden</td><td>Das Spiel läuft auch ohne Stimme, aber Paket 1 gilt dann <strong>nicht</strong> als fertig: als blockiert melden, mit dem genauen Befehl für einen Menschen. Keine Ersatztöne als „Stimme“ ausgeben.</td></tr>
+<tr><td>Ansager aus Lautsprechern löst das Mikrofon aus</td><td>Gilt schon für heutige Effekte. Headset, Brüll-Test und Push-to-Roar helfen; Hinweis ins README.</td></tr>
+<tr><td>Ansager nervt</td><td>Warteschlange, Verfall, Sperrzeit, einmal pro Runde beim Schollenbruch</td></tr>
+<tr><td>Alte und neue Version mischen</td><td>Höhere <code>PROTOCOL_VERSION</code> lehnt mit verständlicher Meldung ab</td></tr>
+<tr><td>#2 ist noch nicht fertig oder ändert dieselben Dateien</td><td>Porträt und Schrei haben je einen Ersatz und eine einzige Anschlussstelle. Vor jedem Paket auf <code>main</code> aufsetzen. Ist #2 nach Paket 3 dran, schließt #2 an <code>player_portrait.gd</code> an.</td></tr>
+<tr><td>Jemand ändert mitten am Abend den Namen oder verbindet sich neu, bevor der Host den Abbruch bemerkt</td><td>Es entsteht eine zweite Zeile. Bewusst akzeptiert, Hinweis im README.</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="tests">
+<h2>6. Tests</h2>
+<p>Automatische Tests nach dem Muster von <code>tests/test_mikrofon.gd</code>: headless, Autoloads über <code>root.get_node</code>, eigene Einstellungsdatei, Exit-Code 1 bei Fehlern.</p>
+<table>
+<thead><tr><th>Akzeptanzkriterium</th><th>Nachweis</th></tr></thead>
+<tbody>
+<tr><td>Intro läuft beim Start und lässt sich überspringen</td><td><code>tests/test_intro.gd</code>: Hauptszene ist das Intro, Gesamtdauer 30–45 s, alle Bilder und Texte vorhanden, ein Tastendruck führt ins Menü, F11 nicht. Von Hand: Screenshot mit <code>--intro</code>.</td></tr>
+<tr><td>Ansager reagiert auf mindestens 4 Ereignisse</td><td><code>tests/test_ansager.gd</code>: Eisscholle mit drei Walrossen; je ein Test für alle fünf Rufe (Doppel-Platsch ja bei 0,5 s, nein bei 2 s, dritter Sturz ohne zweiten Ruf; Schollenbruch nur einmal je Runde). Warteschlange, Verfall, unbekannter Schlüssel.</td></tr>
+<tr><td>Stimme vollständig</td><td><code>python tools/stimme_erzeugen.py --pruefen</code> meldet keine Lücke</td></tr>
+<tr><td>Host löst Siegerehrung aus; Podest und Sonderpreise</td><td><code>tests/test_abend.gd</code>: zwei Matches werden addiert, Neuverbinden mit neuer Peer-ID bleibt eine Zeile, doppelte Namen, Rangfolge, Gleichstand, „nicht vergeben“, abgebrochenes Match ohne Matchsieg, Speichern/Laden/12-Stunden-Grenze, Fisch wird gezählt. Von Hand: drei Instanzen mit Bots und <code>--mode-set=siege_fuer_match:1</code>; Knopf auf Endbildschirm und in der Lobby, Screenshot auf Host und Client.</td></tr>
+<tr><td>Nichts kaputt</td><td><code>test_mikrofon.gd</code> bleibt grün; Match mit drei Instanzen läuft ohne Skriptfehler durch; README-Testbefehle starten ohne Intro</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="reihenfolge">
+<h2>7. Reihenfolge</h2>
+<ol>
+<li><strong><a href="#stimme-ansager">Paket 1</a>:</strong> <code>stimme.cfg</code> → Erzeugerskript und Audiodateien → <code>Announcer</code> → Signal, RPC, Auslöser → HUD → <code>Music</code> und Musikstücke → Tests → README.</li>
+<li><strong><a href="#intro">Paket 2</a></strong> (braucht 1): Bilder → Intro-Szene → Überspringen und Test-Argumente → Hauptszene umstellen → Tests → README.</li>
+<li><strong><a href="#siegerehrung">Paket 3</a></strong> (braucht 1): Möwen-Statistik und eindeutige Namen → <code>Evening</code> mit Tests → Knöpfe und RPC → Porträt → Siegerehrungs-Szene → README.</li>
+</ol>
+<p>In jedem Paket am Ende einmal <code>Godot --headless --path . --import</code> ausführen und die neuen <code>.import</code>- und <code>.uid</code>-Dateien mit einchecken. Neue Autoloads in <code>project.godot</code> nach <code>Network</code> eintragen, wenn sie es benutzen.</p>
+</section>
+
+</main>
+</body>
+</html>
