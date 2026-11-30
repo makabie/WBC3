@@ -1,0 +1,30 @@
+[
+  {
+    "key": "stage-1",
+    "title": "Eisscholle: Lobby-Optionen, Insel-Modell und Donut-Scholle",
+    "body": "Modi können in `config/spielmodi.cfg` Lobby-Optionen deklarieren; der Host stellt sie in der Lobby ein und schickt beim Start die vollständigen Match-Einstellungen an alle. Die Scholle wird auf ein Insel-Modell umgestellt, dazu kommen der Donut und die Auswahl „Zufall“.\n\nAbnahme: Klassisch, Donut und Zufall sind in der Lobby wählbar und mit 2–12 Spielern spielbar; die klassische Scholle verhält sich wie bisher. `test_lobby_optionen.gd` und `test_schollen.gd` sind grün, ein Lauf mit Host und zwei Clients zeigt überall dieselbe Scholle.",
+    "plan_anchor": "stage-1",
+    "blocked_by": []
+  },
+  {
+    "key": "stage-2",
+    "title": "Eisscholle: Treibeis mit driftenden Schollen und Sprung per Sprint",
+    "body": "Dritte Scholle: sieben kleine Inseln driften auseinander, nehmen Walrosse und Fische mit und werden per Sprint übersprungen. Außeninseln versinken nacheinander mit verlängerter Vorwarnung; die Rundenuhr der Clients stoppt am Rundenende.\n\nAbnahme: Treibeis ist in der Lobby und über „Zufall“ wählbar, der größte Spalt ist per Sprint überwindbar und ohne Sprint nicht. Die erweiterten Tests in `test_schollen.gd` sind grün, Host und Clients zeigen dieselbe Lage.",
+    "plan_anchor": "stage-2",
+    "blocked_by": ["stage-1"]
+  },
+  {
+    "key": "stage-3",
+    "title": "Eisscholle: Zufallsevents Orca, Schneesturm und Robbenparade",
+    "body": "Etwa alle 20 Sekunden startet der Host ein Zufallsevent: Orca-Angriff, Schneesturm oder Robbenparade. Alle PCs zeichnen das Event aus Startzeit und Parametern des Hosts, Wirkung berechnet nur der Host. Ein Lobby-Häkchen schaltet alle Events, die Config jeden Typ einzeln.\n\nAbnahme: Alle drei Events funktionieren auf allen drei Schollen mit Vorwarnung und lassen sich abschalten. `test_ereignisse.gd` ist grün, die Event-Logs von Host und zwei Clients stimmen überein.",
+    "plan_anchor": "stage-3",
+    "blocked_by": ["stage-2"]
+  },
+  {
+    "key": "stage-4",
+    "title": "Eisscholle: Power-ups Hering, Blubber-Schicht, Spikes und Megafon",
+    "body": "Der Host lässt Power-up-Fische auf dem Eis erscheinen; Hering, Blubber-Schicht, Spikes und Megafon wirken modusneutral auf das Walross und sind bei allen sichtbar. Ein Lobby-Häkchen schaltet alle Power-ups, die Config jeden Typ einzeln.\n\nAbnahme: Alle vier Power-ups wirken wie im Issue beschrieben, laufen nach 8 Sekunden bzw. nach einmaliger Nutzung ab und lassen sich abschalten. `test_powerups.gd` ist grün, die Power-up-Logs von Host und zwei Clients stimmen überein.",
+    "plan_anchor": "stage-4",
+    "blocked_by": ["stage-3"]
+  }
+]
