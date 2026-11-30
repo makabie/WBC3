@@ -36,13 +36,9 @@ func _ready() -> void:
 	var scene: PackedScene = load(ModeRegistry.get_scene_path(mode_id))
 	mode = scene.instantiate()
 	mode.name = "Modus"
-	mode.settings = ModeRegistry.get_settings(mode_id)
-	# Test-Hilfe: --mode-set=siege_fuer_match:2,schrumpfen_ab:5 überschreibt Einstellungen
-	var overrides: String = DevArgs.parse().get("mode-set", "")
-	for pair in overrides.split(",", false):
-		var kv := pair.split(":")
-		if kv.size() == 2:
-			mode.settings[kv[0]] = str_to_var(kv[1])
+	# Einstellungen kommen vom Host (samt Lobby-Optionen und --mode-set des
+	# Hosts) – so spielen alle PCs mit denselben Zahlen.
+	mode.settings = Network.match_settings.duplicate(true)
 	var ids: Array = Network.players.keys()
 	ids.sort()
 	mode.player_ids.assign(ids)
