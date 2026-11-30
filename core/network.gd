@@ -28,12 +28,14 @@ signal lobby_changed
 signal game_started(mode_id: String)
 ## Zurück in die Lobby (Match vorbei).
 signal returned_to_lobby
+## Die Sitzung ist vorbei (leave()): Daten anderer Spieler wegwerfen.
+signal session_ended
 
 ## Spiel-Port (UDP). Muss in der Windows-Firewall erlaubt sein.
 const PORT := 24680
 const MAX_PLAYERS := 12
 ## Nur gleiche Versionen dürfen zusammen spielen.
-const PROTOCOL_VERSION := "0.1"
+const PROTOCOL_VERSION := "0.2"
 const MAX_NAME_LENGTH := 16
 
 ## Feste Farben für bis zu 12 Walrosse (Index = Spielerfarbe).
@@ -42,6 +44,10 @@ const PLAYER_COLORS: Array[Color] = [
 	Color("f58231"), Color("911eb4"), Color("42d4f4"), Color("f032e6"),
 	Color("bfef45"), Color("fabed4"), Color("469990"), Color("9a6324"),
 ]
+
+## Wunschfarbe des Spielers liegt in den Einstellungen (Abschnitt skin, -1 = egal).
+const COLOR_WISH_SECTION := "skin"
+const COLOR_WISH_KEY := "farbe"
 
 ## Peer-ID → { "name": String, "color": int }
 var players: Dictionary = {}
@@ -53,6 +59,8 @@ var lobby_mode_id := ""
 var in_game := false
 ## Letzte Fehlermeldung (z. B. „Host weg“) – die Lobby zeigt sie an.
 var last_message := ""
+## Zeitpunkt (Time.get_ticks_msec) des letzten Matchstarts – für Messungen.
+var game_start_msec := 0
 ## Alle Spieler, die wir in dieser Sitzung gesehen haben – damit Namen und
 ## Farben auch nach dem Verlassen noch in Punktetafel/Statistik stehen.
 var _known_players: Dictionary = {}
@@ -109,7 +117,7 @@ func host_game(player_name_text: String) -> Error:
 		return err
 	multiplayer.multiplayer_peer = peer
 	local_name = _clean_name(player_name_text)
-	players = {1: {"name": local_name, "color": 0}}
+	players = {1: {"name": local_name, "color": _free_color(color_wish())}}
 	_known_players = players.duplicate(true)
 	in_game = false
 	if not ModeRegistry.has_mode(lobby_mode_id) and not ModeRegistry.get_mode_ids().is_empty():
@@ -143,12 +151,37 @@ func leave() -> void:
 	players.clear()
 	_known_players.clear()
 	in_game = false
+	session_ended.emit()
 
 
 ## Host: Spielmodus in der Lobby auswählen (wird an alle verteilt).
 func set_lobby_mode(mode_id: String) -> void:
 	if is_host():
 		_sync_lobby.rpc(mode_id)
+
+
+## Gespeicherte Wunschfarbe (-1 = egal).
+func color_wish() -> int:
+	var wish: Variant = Settings.get_value(COLOR_WISH_SECTION, COLOR_WISH_KEY, -1)
+	return wish if wish is int else -1
+
+
+## Wunschfarbe speichern und (falls verbunden) beim Host anfragen. Ist die
+## Farbe schon vergeben, bleibt die bisherige. Im Match geht das nicht.
+func request_color(index: int) -> void:
+	Settings.set_value(COLOR_WISH_SECTION, COLOR_WISH_KEY, index)
+	if is_host():
+		_apply_color_request(1, index)
+	elif is_online():
+		_request_color.rpc_id(1, index)
+
+
+## Ist diese Farbe schon von einem anderen Spieler belegt?
+func color_taken_by_other(index: int, peer_id: int) -> bool:
+	for id in players:
+		if id != peer_id and players[id]["color"] == index:
+			return true
+	return false
 
 
 ## Host: Spiel starten. Alle PCs wechseln in den Modus.
@@ -186,8 +219,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 
 
 func _on_connected_to_server() -> void:
-	# Beim Host anmelden: Name und Version mitschicken.
-	_register.rpc_id(1, local_name, PROTOCOL_VERSION)
+	# Beim Host anmelden: Name, Version und Wunschfarbe mitschicken.
+	_register.rpc_id(1, local_name, PROTOCOL_VERSION, color_wish())
 
 
 func _on_connection_failed() -> void:
@@ -207,8 +240,10 @@ func _on_server_disconnected() -> void:
 # ---------------------------------------------------------------------------
 
 ## Client → Host: „Ich möchte mitspielen.“
+## (wish hat einen Standardwert, damit ältere Versionen noch die Meldung
+## „Falsche Spielversion“ bekommen.)
 @rpc("any_peer", "reliable")
-func _register(player_name_text: String, version: String) -> void:
+func _register(player_name_text: String, version: String, wish: int = -1) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender := multiplayer.get_remote_sender_id()
@@ -226,11 +261,31 @@ func _register(player_name_text: String, version: String) -> void:
 			if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 				multiplayer.multiplayer_peer.disconnect_peer(sender))
 		return
-	players[sender] = {"name": _clean_name(player_name_text), "color": _free_color()}
+	players[sender] = {"name": _clean_name(player_name_text), "color": _free_color(wish)}
 	print("[Netzwerk] %s ist beigetreten (ID %d)" % [players[sender]["name"], sender])
 	_sync_players.rpc(players)
 	_sync_lobby.rpc_id(sender, lobby_mode_id)
 	_welcome.rpc_id(sender)
+
+
+## Client → Host: „Ich hätte gern diese Farbe.“
+@rpc("any_peer", "reliable")
+func _request_color(index: int) -> void:
+	if multiplayer.is_server():
+		_apply_color_request(multiplayer.get_remote_sender_id(), index)
+
+
+## Host: Farbwunsch prüfen und ggf. übernehmen. Gibt true zurück, wenn die
+## Farbe jetzt dem Spieler gehört.
+func _apply_color_request(sender: int, index: int) -> bool:
+	if not players.has(sender) or in_game:
+		return false
+	if index < 0 or index >= PLAYER_COLORS.size() or color_taken_by_other(index, sender):
+		return false
+	if players[sender]["color"] != index:
+		players[sender]["color"] = index
+		_sync_players.rpc(players)
+	return true
 
 
 ## Host → Client: Anmeldung abgelehnt.
@@ -267,6 +322,7 @@ func _sync_lobby(mode_id: String) -> void:
 func _start_game(mode_id: String) -> void:
 	in_game = true
 	lobby_mode_id = mode_id
+	game_start_msec = Time.get_ticks_msec()
 	game_started.emit(mode_id)
 
 
@@ -286,11 +342,13 @@ func _clean_name(text: String) -> String:
 	return cleaned if cleaned != "" else "Walross"
 
 
-## Erste Farbe, die noch niemand hat.
-func _free_color() -> int:
+## Die Wunschfarbe, falls frei – sonst die erste Farbe, die noch niemand hat.
+func _free_color(wish: int = -1) -> int:
 	var used := {}
 	for p in players.values():
 		used[p["color"]] = true
+	if wish >= 0 and wish < PLAYER_COLORS.size() and not used.has(wish):
+		return wish
 	for i in PLAYER_COLORS.size():
 		if not used.has(i):
 			return i

@@ -56,6 +56,14 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 2. Das Spiel des Hosts erscheint automatisch in der Liste **„Spiele im LAN“** → auswählen → **Beitreten**.
 3. Taucht es nicht auf: IP-Adresse des Hosts eintippen → **Per IP beitreten**.
 
+**Mein Walross gestalten:** In der Lobby öffnet **„Mein Walross gestalten …“** eine eigene Seite mit Live-Vorschau:
+
+- **Farbe:** Wunschfarbe anklicken. Farben, die schon jemand hat, sind gesperrt – jede Farbe gibt es nur einmal.
+- **Hut** (Zylinder, Wikingerhelm, Krone, Pudelmütze), **Brille** (Sonnenbrille, Nerdbrille, Monokel) und **Schnurrbart** (Kaiser, Buschig, Dünn).
+- **Titel** (höchstens 24 Zeichen), z. B. „der Schreckliche“. Er steht in der Spielerliste, bei Rundensiegen und bei der Siegerehrung.
+
+Alles wird sofort auf deinem PC gespeichert und automatisch an die Mitspieler geschickt – sie sehen dein Walross in der Lobby und im Match. **„Fertig“** führt zurück in die Lobby. Solange noch Extras übertragen werden, zeigt der Host-Knopf „(Extras laden noch bei … Spielern)“ – starten kann er trotzdem jederzeit.
+
 Nach dem Match geht es automatisch zurück in die Lobby. Wer mitten im Match geht, scheidet aus – das Spiel läuft für die anderen weiter.
 
 ## 4. Steuerung
@@ -113,9 +121,9 @@ Wer als **letztes Walross noch auf der Scholle** ist, gewinnt die Runde. Wer zue
 ```bat
 set GODOT=C:\Tools\Godot\Godot_v4.7.2-stable_win64_console.exe
 
-start "" %GODOT% --path . -- --name=Horst --host --autostart=3
-start "" %GODOT% --path . -- --name=Erna  --join=127.0.0.1
-start "" %GODOT% --path . -- --name=Kalle --join=127.0.0.1
+start "" %GODOT% --path . -- --profil=horst --name=Horst --host --autostart=3
+start "" %GODOT% --path . -- --profil=erna  --name=Erna  --join=127.0.0.1
+start "" %GODOT% --path . -- --profil=kalle --name=Kalle --join=127.0.0.1
 ```
 
 | Test-Argument | Wirkung |
@@ -124,18 +132,34 @@ start "" %GODOT% --path . -- --name=Kalle --join=127.0.0.1
 | `--host` | sofort hosten |
 | `--join=IP` | sofort beitreten |
 | `--autostart=3` | Host startet das Match, sobald 3 Spieler da sind |
+| `--autostart-delay=30` | … aber erst 30 Sekunden danach |
+| `--profil=horst` | eigene Einstellungen und Extras unter `profile/horst/` (nur a–z, 0–9, `_`, `-`) – so hat jede Instanz ihren eigenen Skin |
+| `--extras-test` | füllt alle Extras mit Maximalgröße (ohne zu speichern) und meldet, wann alle fremden Extras da sind |
 | `--bot` | ein Bot steuert das eigene Walross |
 | `--mode-set=siege_fuer_match:2,schrumpfen_ab:5.0` | Modus-Einstellungen überschreiben (kürzere Testrunden) |
-| `--quit=60` | nach 60 Sekunden beenden |
+| `--quit=60` | nach 60 Sekunden beenden (auch mitten im Match) |
 | `--screenshot=bild.png --screenshot-delay=5` | Bildschirmfoto speichern |
 
 Mit `--headless` vor dem `--` laufen Instanzen ganz ohne Fenster (z. B. als Bots).
 
-**Automatischer Test** der Schrei-Erkennung:
+**Automatische Tests:**
 
 ```bat
+rem Schrei-Erkennung
 %GODOT% --headless --path . -s res://tests/test_mikrofon.gd
+rem Extras: Skin, Speichern, Verteilen, Farbwünsche
+%GODOT% --headless --path . -s res://tests/test_extras.gd
+rem Bildvergleich: Walross ohne Skin sieht aus wie vorher (braucht ein Fenster, also ohne --headless)
+%GODOT% --path . -s res://tests/test_walross_bild.gd
 ```
+
+**Lasttest** mit 12 Instanzen (dauert gut 2 Minuten, braucht Python 3):
+
+```bat
+python tests\lasttest_extras.py --godot %GODOT%
+```
+
+Er startet 12 Instanzen ohne Fenster und vergleicht die Zeit vom Matchstart bis Runde 1 mit und ohne Extras (Lauf A: Start 30 s nach dem Beitreten, alle Extras müssen vorher da sein; Lauf B: sofortiger Start). Erlaubt sind höchstens 0,5 s Unterschied. Die Ausgaben jeder Instanz liegen danach in `build/lasttest/`.
 
 ## 8. Exporte bauen (Windows & Linux)
 
@@ -190,10 +214,13 @@ sudo ufw allow 24680:24681/udp
 
 **Walross-Physik** (Tempo, Rutschigkeit, Sprint-Stärke …): `core/walrus/walrus.tscn` im Editor öffnen, den Knoten *Walrus* anklicken – rechts im Inspektor stehen alle Werte mit Erklärung.
 
-**Persönliche Einstellungen** (Name, Mikrofon, Brüll-Test) speichert jeder PC selbst:
+**Persönliche Einstellungen** (Name, Mikrofon, Brüll-Test, Aussehen des Walrosses im Abschnitt `[skin]`) speichert jeder PC selbst:
 
 - Windows: `%APPDATA%\Godot\app_userdata\Walross Battle Cry\einstellungen.cfg`
 - Linux: `~/.local/share/godot/app_userdata/Walross Battle Cry/einstellungen.cfg`
+- Mit `--profil=NAME` stattdessen im Unterordner `profile/NAME/`
+
+Was Mitspieler dir schicken (ihr Skin), liegt nur im Arbeitsspeicher und ist nach dem Verlassen der Lobby wieder weg.
 
 **Sounds austauschen:** eigene `.wav`- oder `.ogg`-Dateien mit gleichem Namen in `assets/sounds/` ablegen. Die Platzhalter erzeugt `tools/platzhalter_sounds.py`.
 
@@ -205,23 +232,26 @@ core/                 Gemeinsamer Kern (für alle Spielmodi)
   lan_discovery.gd    Spiele im LAN finden (Autoload „LanDiscovery“)
   input_sync.gd       Tasten → Host (Autoload „InputSync“)
   microphone.gd       Mikrofon, Brüll-Test, Schrei-Erkennung (Autoload „Mic“)
+  extras/extras.gd    Eigene Extras (Skin) laden und an alle verteilen (Autoload „Extras“)
   stats.gd            Statistik (Autoload „Stats“)
   sfx.gd              Soundeffekte (Autoload „Sfx“)
   settings.gd         Persönliche Einstellungen (Autoload „Settings“)
   mode_registry.gd    Liste der Spielmodi aus config/ (Autoload „ModeRegistry“)
   match/              Match-Ablauf, Spielmodus-Schnittstelle, HUD
-  walrus/             Das Walross (Physik, Grafik), die Herde, Übungsplatz
+  walrus/             Das Walross (Physik, Grafik, Aussehen), die Herde, Übungsplatz
   effects/            Effekte (Druckwellen-Ringe)
 modes/
   eisscholle/         Spielmodus „Eisscholle“
-ui/                   Hauptmenü/Lobby, Mikrofon-Bereich
+ui/                   Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“
 assets/sounds/        Sounds
 config/spielmodi.cfg  Einstellungen pro Spielmodus
-tests/                Automatische Tests
+tests/                Automatische Tests und Lasttest
 tools/                Hilfsskripte (z. B. Sounds erzeugen)
 ```
 
 **Wie das Netzwerk funktioniert (kurz):** Der Host ist der Chef. Nur er rechnet die Physik. Die anderen PCs schicken ihm 60-mal pro Sekunde ihre Tasten (und Battle Cries), er schickt 60-mal pro Sekunde zurück, wo alle Walrosse sind. Dadurch sehen alle dasselbe und niemand kann schummeln.
+
+**Extras (Skin):** Wer beitritt, schickt seine Extras an den Host. Der Host prüft sie und reicht sie an alle anderen weiter – in kleinen Teilen mit Quittung, damit die Leitung für das Spiel frei bleibt (im Match nur noch gedrosselt). Kaputte oder zu große Daten werden verworfen; dann sieht das Walross einfach aus wie ohne Skin.
 
 ## 12. Einen neuen Spielmodus hinzufügen
 
