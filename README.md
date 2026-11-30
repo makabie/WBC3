@@ -62,6 +62,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 - **Hut** (Zylinder, Wikingerhelm, Krone, Pudelmütze), **Brille** (Sonnenbrille, Nerdbrille, Monokel) und **Schnurrbart** (Kaiser, Buschig, Dünn).
 - **Titel** (höchstens 24 Zeichen), z. B. „der Schreckliche“. Er steht in der Spielerliste, bei Rundensiegen und bei der Siegerehrung.
 - **Stimme** (eigener Reiter): **Grunzen**, **Brüllen**, **Urschrei** und **Platsch-Schrei** selbst aufnehmen – siehe [Abschnitt 5](#5-mikrofon--brüll-test).
+- **Foto** (eigener Reiter): Dein Gesicht auf dem Walross. **„Bild auswählen …“** öffnet ein PNG oder JPG (höchstens 20 MB). Dann den runden Ausschnitt **verschieben** (mit der Maus ziehen), **zoomen** (Mausrad oder Regler) und bei Bedarf **um 90° drehen** (Handyfotos kommen manchmal quer an). Erst **„Übernehmen“** speichert und verschickt das Foto. **„Foto entfernen“** bringt das gezeichnete Gesicht zurück. In der Spielerliste erscheint das Foto als kleines rundes Symbol.
 
 Alles wird sofort auf deinem PC gespeichert und automatisch an die Mitspieler geschickt – sie sehen dein Walross in der Lobby und im Match. **„Fertig“** führt zurück in die Lobby. Solange noch Extras übertragen werden, zeigt der Host-Knopf „(Extras laden noch bei … Spielern)“ – starten kann er trotzdem jederzeit.
 
@@ -158,13 +159,13 @@ Mit `--headless` vor dem `--` laufen Instanzen ganz ohne Fenster (z. B. als Bots
 ```bat
 rem Schrei-Erkennung
 %GODOT% --headless --path . -s res://tests/test_mikrofon.gd
-rem Extras: Skin, Stimme, Speichern, Verteilen, Farbwünsche
+rem Extras: Skin, Stimme, Foto, Speichern, Verteilen, Farbwünsche
 %GODOT% --headless --path . -s res://tests/test_extras.gd
-rem Bildvergleich: Walross ohne Skin sieht aus wie vorher (braucht ein Fenster, also ohne --headless)
+rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
 %GODOT% --path . -s res://tests/test_walross_bild.gd
 ```
 
-**Lasttest** mit 12 Instanzen (dauert gut 3 Minuten, braucht Python 3):
+**Lasttest** mit 12 Instanzen (dauert gut 3½ Minuten, braucht Python 3):
 
 ```bat
 python tests\lasttest_extras.py --godot %GODOT%
@@ -233,7 +234,9 @@ sudo ufw allow 24680:24681/udp
 
 **Eigene Aufnahmen** (Reiter „Stimme“) liegen daneben im Unterordner `extras/` als `schrei_1.pcm` … `platsch_schrei.pcm` (rohes 16-Bit-PCM, mono, 22 050 Hz). Löschen = Standard-Sound.
 
-Was Mitspieler dir schicken (ihr Skin, ihre Schreie), liegt nur im Arbeitsspeicher und ist nach dem Verlassen der Lobby wieder weg.
+**Das eigene Foto** (Reiter „Foto“) liegt dort als `extras/foto.png` – nur der zugeschnittene Ausschnitt (256×256 Pixel, neu gespeichert, ohne Ortsangaben oder andere Metadaten des Originals). Löschen = gezeichnetes Gesicht.
+
+Was Mitspieler dir schicken (ihr Skin, ihre Schreie, ihr Foto), liegt nur im Arbeitsspeicher und ist nach dem Verlassen der Lobby wieder weg.
 
 **Sounds austauschen:** eigene `.wav`- oder `.ogg`-Dateien mit gleichem Namen in `assets/sounds/` ablegen. Die Platzhalter erzeugt `tools/platzhalter_sounds.py`.
 
@@ -245,8 +248,9 @@ core/                 Gemeinsamer Kern (für alle Spielmodi)
   lan_discovery.gd    Spiele im LAN finden (Autoload „LanDiscovery“)
   input_sync.gd       Tasten → Host (Autoload „InputSync“)
   microphone.gd       Mikrofon, Brüll-Test, Schrei-Erkennung (Autoload „Mic“)
-  extras/extras.gd    Eigene Extras (Skin, Stimme) laden und an alle verteilen (Autoload „Extras“)
+  extras/extras.gd    Eigene Extras (Skin, Stimme, Foto) laden und an alle verteilen (Autoload „Extras“)
   extras/voice_clip.gd  Aufnahmen aufbereiten, prüfen, abspielbar machen
+  extras/face_photo.gd  Foto laden, zuschneiden, prüfen, als Textur bereitstellen
   stats.gd            Statistik (Autoload „Stats“)
   sfx.gd              Soundeffekte (Autoload „Sfx“)
   settings.gd         Persönliche Einstellungen (Autoload „Settings“)
@@ -265,7 +269,7 @@ tools/                Hilfsskripte (z. B. Sounds erzeugen)
 
 **Wie das Netzwerk funktioniert (kurz):** Der Host ist der Chef. Nur er rechnet die Physik. Die anderen PCs schicken ihm 60-mal pro Sekunde ihre Tasten (und Battle Cries), er schickt 60-mal pro Sekunde zurück, wo alle Walrosse sind. Dadurch sehen alle dasselbe und niemand kann schummeln.
 
-**Extras (Skin, Stimme):** Wer beitritt, schickt seine Extras an den Host. Der Host prüft sie und reicht sie an alle anderen weiter – in kleinen Teilen mit Quittung, damit die Leitung für das Spiel frei bleibt (im Match nur noch gedrosselt). Kaputte oder zu große Daten werden verworfen; dann sieht das Walross einfach aus wie ohne Skin bzw. klingt wie ohne Aufnahme.
+**Extras (Skin, Stimme, Foto):** Wer beitritt, schickt seine Extras an den Host. Der Host prüft sie und reicht sie an alle anderen weiter – in kleinen Teilen mit Quittung, damit die Leitung für das Spiel frei bleibt (im Match nur noch gedrosselt). Kaputte oder zu große Daten werden verworfen; dann sieht das Walross einfach aus wie ohne Skin bzw. Foto und klingt wie ohne Aufnahme. Ein Foto muss genau 256×256 Pixel groß sein – das wird schon im Dateikopf geprüft, bevor das Bild überhaupt ausgepackt wird.
 
 ## 12. Einen neuen Spielmodus hinzufügen
 

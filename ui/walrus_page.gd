@@ -1,7 +1,7 @@
 class_name WalrusPage
 extends VBoxContainer
 ## Seite „Mein Walross“ (dritte Seite neben StartSeite und LobbySeite).
-## Links die Reiter (jetzt „Skin“ und „Stimme“, später „Foto“), rechts die
+## Links die Reiter „Skin“, „Stimme“ und „Foto“, rechts die
 ## Live-Vorschau. „Fertig“ führt zurück in die Lobby.
 
 ## „Fertig“ wurde gedrückt.
@@ -27,6 +27,7 @@ func _ready() -> void:
 	tabs.add_child(SkinTab.new())
 	voice_tab = VoiceTab.new()
 	tabs.add_child(voice_tab)
+	tabs.add_child(PhotoTab.new())
 	row.add_child(WalrusPreview.new())
 
 	var done_button := Button.new()

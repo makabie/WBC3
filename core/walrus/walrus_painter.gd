@@ -3,16 +3,26 @@ class_name WalrusPainter
 ## auf der Seite „Mein Walross“ verwenden denselben Code.
 ##
 ## Ohne Skin (WalrusLook ist Standard) sieht das Walross genauso aus wie vor
-## den Extras. Zubehör (Hut, Brille, Schnurrbart) wird in Gesichts-Koordinaten
+## den Extras. Mit Foto ersetzt ein rundes Foto den gezeichneten Kopf. Zubehör (Hut, Brille, Schnurrbart) wird in Gesichts-Koordinaten
 ## gezeichnet: Ursprung = Kopfmitte, +y = Blickrichtung, Augen bei (±8, -2).
 
 const BODY_RADIUS := 26.0
 ## Kopfmitte in Blickrichtungs-Koordinaten (Walross schaut nach +x).
 const HEAD_CENTER := Vector2(18, 0)
 
+## Foto als Gesicht: Radius (gezeichneter Kopf: 15) und Versatz der Mitte in
+## Blickrichtung. Größer als der Kopf, damit man bei 12 Spielern (Kamera-Zoom
+## rund 0,52) noch etwas erkennt.
+const PHOTO_RADIUS := 22.0
+const PHOTO_OFFSET := 8.0
+## Radius des gezeichneten Kopfes (Zubehör wird darauf bezogen)
+const HEAD_RADIUS := 15.0
+const PHOTO_RING_WIDTH := 3.0
+
 const _SNOUT_COLOR := Color(0.85, 0.75, 0.65)
 const _TUSK_COLOR := Color(0.97, 0.95, 0.88)
 const _BLACK := Color.BLACK
+const _MOUTH_COLOR := Color(0.4, 0, 0)
 
 
 ## Ganzes Walross zeichnen.
@@ -39,30 +49,31 @@ static func draw_walrus(ci: CanvasItem, base: Transform2D, col: Color, facing: f
 			var y := (i - 1) * 12.0
 			ci.draw_line(Vector2(-BODY_RADIUS - 8, y), Vector2(-BODY_RADIUS - 34, y), Color(0.35, 0.5, 0.7, 0.8), 3.0)
 
-	# Körper (etwas länglich) und Kopf
+	# Körper (etwas länglich)
 	draw_ellipse(ci, Vector2(-4, 0), Vector2(BODY_RADIUS + 4, BODY_RADIUS - 2), dark)
 	draw_ellipse(ci, Vector2(-4, 0), Vector2(BODY_RADIUS + 1, BODY_RADIUS - 5), col)
-	ci.draw_circle(HEAD_CENTER, 15.0, col.lightened(0.15))
-	# Schnauze und Augen
-	ci.draw_circle(Vector2(27, -5), 6.0, _SNOUT_COLOR)
-	ci.draw_circle(Vector2(27, 5), 6.0, _SNOUT_COLOR)
-	ci.draw_circle(Vector2(16, -8), 3.0, _BLACK)
-	ci.draw_circle(Vector2(16, 8), 3.0, _BLACK)
 
-	# Stoßzähne (beim Hieb länger)
-	var tusk_len := 30.0 if flags & Walrus.FLAG_TUSK else 16.0
-	ci.draw_line(Vector2(28, -5), Vector2(28 + tusk_len, -3), _TUSK_COLOR, 4.0)
-	ci.draw_line(Vector2(28, 5), Vector2(28 + tusk_len, 3), _TUSK_COLOR, 4.0)
+	if look != null and look.photo != null:
+		_draw_photo_face(ci, base, col, rot, flags, t, look)
+		ci.draw_set_transform_matrix(base)
+	else:
+		# Gezeichnetes Gesicht: Kopf, Schnauze und Augen
+		ci.draw_circle(HEAD_CENTER, 15.0, col.lightened(0.15))
+		ci.draw_circle(Vector2(27, -5), 6.0, _SNOUT_COLOR)
+		ci.draw_circle(Vector2(27, 5), 6.0, _SNOUT_COLOR)
+		ci.draw_circle(Vector2(16, -8), 3.0, _BLACK)
+		ci.draw_circle(Vector2(16, 8), 3.0, _BLACK)
 
-	# Brüllen: offenes Maul
-	if flags & Walrus.FLAG_ROAR:
-		ci.draw_circle(Vector2(33, 0), 5.0, Color(0.4, 0, 0))
+		# Stoßzähne (beim Hieb länger), beim Brüllen offenes Maul
+		_draw_tusks(ci, 28.0, flags)
+		if flags & Walrus.FLAG_ROAR:
+			ci.draw_circle(Vector2(33, 0), 5.0, _MOUTH_COLOR)
 
-	# Zubehör in Gesichts-Koordinaten
-	if look != null and not look.is_default():
-		var face := Transform2D(rot - PI / 2, HEAD_CENTER.rotated(rot))
-		ci.draw_set_transform_matrix(base * face)
-		draw_accessories(ci, look, col)
+		# Zubehör in Gesichts-Koordinaten
+		if look != null and not look.is_default():
+			var face := Transform2D(rot - PI / 2, HEAD_CENTER.rotated(rot))
+			ci.draw_set_transform_matrix(base * face)
+			draw_accessories(ci, look, col)
 
 	ci.draw_set_transform_matrix(base)
 
@@ -73,6 +84,44 @@ static func draw_walrus(ci: CanvasItem, base: Transform2D, col: Color, facing: f
 			ci.draw_circle(Vector2.from_angle(a) * 22.0 + Vector2(0, -30), 3.5, Color.YELLOW)
 
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## Stoßzähne ab x = `start` (Blickrichtungs-Koordinaten), beim Hieb länger.
+static func _draw_tusks(ci: CanvasItem, start: float, flags: int) -> void:
+	var tusk_len := 30.0 if flags & Walrus.FLAG_TUSK else 16.0
+	ci.draw_line(Vector2(start, -5), Vector2(start + tusk_len, -3), _TUSK_COLOR, 4.0)
+	ci.draw_line(Vector2(start, 5), Vector2(start + tusk_len, 3), _TUSK_COLOR, 4.0)
+
+
+## Foto als Gesicht: rund, leicht in Blickrichtung versetzt, bleibt aufrecht
+## (dreht sich nur beim Ausrutschen mit). Ring in Spielerfarbe, Stoßzähne ab
+## dem Fotorand, Zubehör passend vergrößert darüber.
+## Erwartet die Blickrichtungs-Transformation (base * Drehung um `rot`).
+static func _draw_photo_face(ci: CanvasItem, base: Transform2D, col: Color, rot: float,
+		flags: int, t: float, look: WalrusLook) -> void:
+	# Stoßzähne zuerst: Sie ragen unter dem Foto hervor, Hiebe bleiben sichtbar.
+	var edge := PHOTO_OFFSET + PHOTO_RADIUS
+	_draw_tusks(ci, edge - 4.0, flags)
+	var center := Vector2(PHOTO_OFFSET, 0).rotated(rot)
+	var upright := t * 18.0 if flags & Walrus.FLAG_SLIP else 0.0
+	ci.draw_set_transform_matrix(base * Transform2D(upright, center))
+	var points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in 32:
+		var dir := Vector2.from_angle(i * TAU / 32.0)
+		points.append(dir * PHOTO_RADIUS)
+		uvs.append(dir * 0.5 + Vector2(0.5, 0.5))
+	ci.draw_colored_polygon(points, Color.WHITE, uvs, look.photo)
+	ci.draw_arc(Vector2.ZERO, PHOTO_RADIUS + PHOTO_RING_WIDTH / 2.0 - 0.5, 0, TAU, 40, col, PHOTO_RING_WIDTH, true)
+	# Brüllen: offenes Maul am Fotorand in Blickrichtung
+	if flags & Walrus.FLAG_ROAR:
+		ci.draw_set_transform_matrix(base * Transform2D(rot, Vector2.ZERO))
+		ci.draw_circle(Vector2(edge + 3, 0), 5.0, _MOUTH_COLOR)
+	# Zubehör: Gesichts-Koordinaten (+y = nach unten im Foto), auf das Foto skaliert
+	if look.hat != "" or look.glasses != "" or look.mustache != "":
+		var zoom := PHOTO_RADIUS / HEAD_RADIUS
+		ci.draw_set_transform_matrix(base * Transform2D(upright, Vector2(zoom, zoom), 0.0, center))
+		draw_accessories(ci, look, col)
 
 
 ## Hut, Brille und Schnurrbart. Erwartet, dass die Gesichts-Transformation
