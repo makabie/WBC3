@@ -61,6 +61,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 - **Farbe:** Wunschfarbe anklicken. Farben, die schon jemand hat, sind gesperrt – jede Farbe gibt es nur einmal.
 - **Hut** (Zylinder, Wikingerhelm, Krone, Pudelmütze), **Brille** (Sonnenbrille, Nerdbrille, Monokel) und **Schnurrbart** (Kaiser, Buschig, Dünn).
 - **Titel** (höchstens 24 Zeichen), z. B. „der Schreckliche“. Er steht in der Spielerliste, bei Rundensiegen und bei der Siegerehrung.
+- **Stimme** (eigener Reiter): **Grunzen**, **Brüllen**, **Urschrei** und **Platsch-Schrei** selbst aufnehmen – siehe [Abschnitt 5](#5-mikrofon--brüll-test).
 
 Alles wird sofort auf deinem PC gespeichert und automatisch an die Mitspieler geschickt – sie sehen dein Walross in der Lobby und im Match. **„Fertig“** führt zurück in die Lobby. Solange noch Extras übertragen werden, zeigt der Host-Knopf „(Extras laden noch bei … Spielern)“ – starten kann er trotzdem jederzeit.
 
@@ -93,10 +94,20 @@ In der Lobby unter **Battle Cry**:
 
 Danach kannst du in der Lobby testen: Erkannte Schreie werden direkt angezeigt.
 
+**Eigene Schreie aufnehmen:** Auf der Seite **„Mein Walross gestalten …“** im Reiter **„Stimme“** (nach dem ersten gelungenen Brüll-Test öffnet er sich von selbst, solange noch Aufnahmen fehlen):
+
+- Vier Sounds: **Grunzen**, **Brüllen** und **Urschrei** (die drei Stufen des Battle Cry) und den **Platsch-Schrei**, wenn dein Walross ins Wasser fällt.
+- **Aufnehmen** → losbrüllen → **Stopp** (nach spätestens **3 Sekunden** stoppt die Aufnahme von selbst). Stille am Anfang und Ende wird abgeschnitten, die Lautstärke angeglichen. War es zu leise oder zu kurz, heißt es: „Nochmal, LAUTER!“
+- **Anhören** spielt die Aufnahme ab, **Neu aufnehmen** ersetzt sie, **Standard** löscht sie.
+- Ohne Aufnahme gelten die Standard-Sounds (beim Platsch-Schrei: nur der Platscher).
+- Aufnehmen geht auch, wenn der Battle Cry per **Taste E** ausgelöst wird – das Mikro ist dann nur während der Aufnahme an.
+- Die Aufnahmen werden auf deinem PC gespeichert und automatisch an die Mitspieler geschickt. Im Match hören alle deine Schreie in deiner Stimme.
+
 Gut zu wissen:
 
 - Ein Schrei muss mindestens **0,3 Sekunden** laut sein – Husten oder Lachen zählt nicht.
-- Übers Netzwerk geht **nur das Ergebnis** („Stufe 3, -8 dB“), nie dein Ton.
+- Live-Ton verlässt deinen PC nie: Beim Battle Cry geht **nur das Ergebnis** („Stufe 3, -8 dB“) übers Netzwerk. Nur bewusst aufgenommene Sounds (Reiter „Stimme“) gehen an die Mitspieler – und die behalten sie nur im Arbeitsspeicher, bis die Sitzung endet.
+- Spielt dein PC über **Lautsprecher**, können die Schreie anderer dein Mikro auslösen. Headset oder **Push-to-Roar** hilft.
 - Der lauteste Schrei landet in der Statistik am Matchende.
 
 ## 6. Spielmodus „Eisscholle“
@@ -147,13 +158,13 @@ Mit `--headless` vor dem `--` laufen Instanzen ganz ohne Fenster (z. B. als Bots
 ```bat
 rem Schrei-Erkennung
 %GODOT% --headless --path . -s res://tests/test_mikrofon.gd
-rem Extras: Skin, Speichern, Verteilen, Farbwünsche
+rem Extras: Skin, Stimme, Speichern, Verteilen, Farbwünsche
 %GODOT% --headless --path . -s res://tests/test_extras.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher (braucht ein Fenster, also ohne --headless)
 %GODOT% --path . -s res://tests/test_walross_bild.gd
 ```
 
-**Lasttest** mit 12 Instanzen (dauert gut 2 Minuten, braucht Python 3):
+**Lasttest** mit 12 Instanzen (dauert gut 3 Minuten, braucht Python 3):
 
 ```bat
 python tests\lasttest_extras.py --godot %GODOT%
@@ -220,7 +231,9 @@ sudo ufw allow 24680:24681/udp
 - Linux: `~/.local/share/godot/app_userdata/Walross Battle Cry/einstellungen.cfg`
 - Mit `--profil=NAME` stattdessen im Unterordner `profile/NAME/`
 
-Was Mitspieler dir schicken (ihr Skin), liegt nur im Arbeitsspeicher und ist nach dem Verlassen der Lobby wieder weg.
+**Eigene Aufnahmen** (Reiter „Stimme“) liegen daneben im Unterordner `extras/` als `schrei_1.pcm` … `platsch_schrei.pcm` (rohes 16-Bit-PCM, mono, 22 050 Hz). Löschen = Standard-Sound.
+
+Was Mitspieler dir schicken (ihr Skin, ihre Schreie), liegt nur im Arbeitsspeicher und ist nach dem Verlassen der Lobby wieder weg.
 
 **Sounds austauschen:** eigene `.wav`- oder `.ogg`-Dateien mit gleichem Namen in `assets/sounds/` ablegen. Die Platzhalter erzeugt `tools/platzhalter_sounds.py`.
 
@@ -232,7 +245,8 @@ core/                 Gemeinsamer Kern (für alle Spielmodi)
   lan_discovery.gd    Spiele im LAN finden (Autoload „LanDiscovery“)
   input_sync.gd       Tasten → Host (Autoload „InputSync“)
   microphone.gd       Mikrofon, Brüll-Test, Schrei-Erkennung (Autoload „Mic“)
-  extras/extras.gd    Eigene Extras (Skin) laden und an alle verteilen (Autoload „Extras“)
+  extras/extras.gd    Eigene Extras (Skin, Stimme) laden und an alle verteilen (Autoload „Extras“)
+  extras/voice_clip.gd  Aufnahmen aufbereiten, prüfen, abspielbar machen
   stats.gd            Statistik (Autoload „Stats“)
   sfx.gd              Soundeffekte (Autoload „Sfx“)
   settings.gd         Persönliche Einstellungen (Autoload „Settings“)
@@ -251,7 +265,7 @@ tools/                Hilfsskripte (z. B. Sounds erzeugen)
 
 **Wie das Netzwerk funktioniert (kurz):** Der Host ist der Chef. Nur er rechnet die Physik. Die anderen PCs schicken ihm 60-mal pro Sekunde ihre Tasten (und Battle Cries), er schickt 60-mal pro Sekunde zurück, wo alle Walrosse sind. Dadurch sehen alle dasselbe und niemand kann schummeln.
 
-**Extras (Skin):** Wer beitritt, schickt seine Extras an den Host. Der Host prüft sie und reicht sie an alle anderen weiter – in kleinen Teilen mit Quittung, damit die Leitung für das Spiel frei bleibt (im Match nur noch gedrosselt). Kaputte oder zu große Daten werden verworfen; dann sieht das Walross einfach aus wie ohne Skin.
+**Extras (Skin, Stimme):** Wer beitritt, schickt seine Extras an den Host. Der Host prüft sie und reicht sie an alle anderen weiter – in kleinen Teilen mit Quittung, damit die Leitung für das Spiel frei bleibt (im Match nur noch gedrosselt). Kaputte oder zu große Daten werden verworfen; dann sieht das Walross einfach aus wie ohne Skin bzw. klingt wie ohne Aufnahme.
 
 ## 12. Einen neuen Spielmodus hinzufügen
 

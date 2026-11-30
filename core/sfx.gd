@@ -6,12 +6,15 @@ extends Node
 ## Eigene Sounds einfach mit gleichem Namen dort ablegen – fertig.
 ## Fehlt eine Datei, passiert einfach nichts.
 ##
+## Eigene Aufnahmen der Spieler (Extras) laufen über play_stream().
+##
 ## Vorhandene Namen: schrei_1, schrei_2, schrei_3, platsch, hieb, sprint,
 ## anker, rutschen, riss, bruch, fisch, countdown, los, rundensieg, fanfare
 
 const SOUND_DIR := "res://assets/sounds/"
-## So viele Sounds können gleichzeitig laufen
-const VOICES := 12
+## So viele Sounds können gleichzeitig laufen (12 gleichzeitige Schreie
+## dürfen die übrigen Effekte nicht abschneiden)
+const VOICES := 24
 
 ## Gesamtlautstärke der Effekte (0..1)
 var volume := 0.8
@@ -34,11 +37,23 @@ func play(sound_name: String, volume_db: float = 0.0, pitch_variation: float = 0
 	var stream := _get_stream(sound_name)
 	if stream == null:
 		return
+	_play_on_next(stream, volume_db, 1.0 + randf_range(-pitch_variation, pitch_variation))
+
+
+## Einen fertigen Stream abspielen (z. B. eine eigene Aufnahme) – ohne
+## Tonhöhen-Variation, damit die Stimme klingt wie aufgenommen.
+func play_stream(stream: AudioStream, volume_db: float = 0.0) -> void:
+	if stream == null:
+		return
+	_play_on_next(stream, volume_db, 1.0)
+
+
+func _play_on_next(stream: AudioStream, volume_db: float, pitch: float) -> void:
 	var player := _players[_next]
 	_next = (_next + 1) % _players.size()
 	player.stream = stream
 	player.volume_db = volume_db + linear_to_db(maxf(volume, 0.001))
-	player.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
+	player.pitch_scale = pitch
 	player.play()
 
 

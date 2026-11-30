@@ -6,6 +6,9 @@ extends VBoxContainer
 ## - Mikrofon auswählen, Pegelanzeige
 ## - Brüll-Test (Kalibrierung) und Test-Anzeige, ob ein Schrei erkannt wird
 
+## Der Brüll-Test ist gelungen.
+signal calibration_succeeded
+
 const MEASURE_TIME := 3.0
 const METER_MIN_DB := -60.0
 
@@ -163,6 +166,7 @@ func _run_calibration() -> void:
 		_info_label.text = "Geschafft! Ab %.0f dB wird gegrunzt, ab %.0f dB gebrüllt, ab %.0f dB kommt der URSCHREI." \
 			% [Mic.threshold_db, Mic.level2_db, Mic.level3_db]
 		_flash_time = 6.0
+		calibration_succeeded.emit()
 
 
 func _countdown(text: String) -> void:

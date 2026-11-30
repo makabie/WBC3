@@ -223,7 +223,7 @@ func _cry_fx(slot: int, level: int) -> void:
 	if slot >= _by_slot.size():
 		return
 	var w := _by_slot[slot]
-	Sfx.play("schrei_%d" % clampi(level, 1, 3))
+	Extras.play_voice(w.peer_id, "schrei_%d" % clampi(level, 1, 3))
 	RingEffect.spawn(self, w.position, CRY_RADIUS[level - 1], CRY_COLORS[level - 1], 0.45, level + 1, 4.0 + level * 2.0)
 
 

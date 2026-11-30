@@ -1,5 +1,5 @@
 extends SceneTree
-## Automatischer Test der Extras (Skin, Speichern, Verteilen) – ohne Netzwerk.
+## Automatischer Test der Extras (Skin, Stimme, Speichern, Verteilen) – ohne Netzwerk.
 ## Start: Godot_console.exe --headless --path . -s res://tests/test_extras.gd
 ##
 ## Die Übertragung wird ohne echte Verbindung geprüft: Statt RPCs landen
@@ -24,6 +24,7 @@ func _initialize() -> void:
 	# Eigenes Verzeichnis, damit der Test nichts beim Spieler verstellt
 	DirAccess.make_dir_recursive_absolute(TEST_DIR)
 	settings.path = TEST_DIR + "einstellungen.cfg"
+	settings.base_dir = TEST_DIR
 	settings.reload()
 
 	_test_look()
@@ -36,10 +37,19 @@ func _initialize() -> void:
 	_test_window(network)
 	_test_cleanup(network)
 	_test_colors(network)
+	_test_voice_clip()
+	_test_voice_persistence()
+	_test_voice_transfer(network)
 
 	network.players = {}
 	network.in_game = false
 	DirAccess.remove_absolute(TEST_DIR + "einstellungen.cfg")
+	DirAccess.remove_absolute(TEST_DIR + "extras")
+	# play_voice() hat Sounds gestartet – vor dem Beenden anhalten
+	for player: AudioStreamPlayer in root.get_node("Sfx").get_children():
+		player.stop()
+		player.stream = null
+	await create_timer(0.5).timeout # Audio-Server gibt Wiedergaben verzögert frei
 	DirAccess.remove_absolute(TEST_DIR)
 	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
 	quit(1 if _fails > 0 else 0)
@@ -353,8 +363,149 @@ func _test_colors(network: Node) -> void:
 
 
 # ---------------------------------------------------------------------------
+# Stimme
+# ---------------------------------------------------------------------------
+
+func _test_voice_clip() -> void:
+	print("Aufnahme aufbereiten")
+	# 0,5 s Stille, 1 s Ton (48 kHz, halbe Lautstärke), 0,5 s Stille
+	var samples := _silence(48000, 0.5)
+	samples.append_array(_tone(48000, 1.0, 0.5))
+	samples.append_array(_silence(48000, 0.5))
+	var result := VoiceClip.process(samples, 48000.0)
+	var bytes: PackedByteArray = result["bytes"]
+	_check(result["error"] == "" and VoiceClip.is_valid(bytes), "Aufnahme wird angenommen")
+	var seconds := VoiceClip.duration(bytes)
+	_check(seconds > 0.98 and seconds < 1.1, "Stille am Rand wird abgeschnitten (%.2f s)" % seconds)
+	var peak := 0
+	for i in bytes.size() / 2:
+		peak = maxi(peak, absi(bytes.decode_s16(i * 2)))
+	var peak_db := linear_to_db(peak / 32767.0)
+	_check(absf(peak_db - VoiceClip.TARGET_PEAK_DB) < 0.2, "Spitze wird auf −1 dB angehoben (%.2f dB)" % peak_db)
+	_check(bytes.decode_s16(0) == 0 and bytes.decode_s16(bytes.size() - 2) == 0, "Ein- und Ausblenden (kein Knacksen)")
+
+	var long: Dictionary = VoiceClip.process(_tone(44100, 5.0, 0.8), 44100.0)
+	_check(long["bytes"].size() == VoiceClip.MAX_BYTES, "Lange Aufnahme wird auf 3 s begrenzt")
+	_check(VoiceClip.resample(_tone(44100, 1.0, 0.5), 44100.0).size() == VoiceClip.RATE,
+		"Abtastung auf 22 050 Hz")
+	_check(VoiceClip.resample(_tone(16000, 1.0, 0.5), 16000.0).size() == VoiceClip.RATE,
+		"Kleinere Quell-Rate wird hochgerechnet")
+	_check(VoiceClip.process(_tone(48000, 1.0, 0.005), 48000.0)["error"] == VoiceClip.TOO_QUIET,
+		"Leiser als −40 dB wird abgelehnt")
+	_check(VoiceClip.process(_tone(48000, 0.1, 0.8), 48000.0)["error"] == VoiceClip.TOO_QUIET,
+		"Kürzer als 0,2 s wird abgelehnt")
+	_check(VoiceClip.process(PackedFloat32Array(), 48000.0)["error"] != "", "Leere Aufnahme wird abgelehnt")
+
+	_check(not VoiceClip.is_valid(PackedByteArray([1, 2, 3])), "Ungerade Bytezahl wird abgelehnt")
+	_check(not VoiceClip.is_valid(PackedByteArray()), "Leere Bytes werden abgelehnt")
+	var too_long := PackedByteArray()
+	too_long.resize(VoiceClip.MAX_BYTES + 2)
+	_check(not VoiceClip.is_valid(too_long), "Länger als 3 s wird abgelehnt")
+	var stream := VoiceClip.to_stream(bytes)
+	_check(stream != null and stream.format == AudioStreamWAV.FORMAT_16_BITS and stream.mix_rate == VoiceClip.RATE
+		and not stream.stereo and stream.data == bytes, "Bytes → abspielbarer Stream (16 Bit, mono, 22 050 Hz)")
+	_check(VoiceClip.to_stream(too_long) == null, "Ungültige Bytes ergeben keinen Stream")
+
+
+func _test_voice_persistence() -> void:
+	print("Stimme speichern und Neustart")
+	var extras: Node = EXTRAS_SCRIPT.new()
+	extras.load_own()
+	_check(extras.missing_voices().size() == 4, "Ohne Aufnahmen fehlen alle vier Sounds")
+	_check(extras.get_voice(1, "schrei_2") == null, "Ohne Aufnahme gibt es keine eigene Stimme")
+	_check(not extras.play_voice(1, "schrei_2"), "play_voice nimmt ohne Aufnahme den Standard-Sound")
+	_check(not extras.play_voice(1, "platsch_schrei"), "Platsch-Schrei ohne Aufnahme: nichts Eigenes")
+	var bytes: PackedByteArray = VoiceClip.process(_tone(48000, 1.2, 0.6), 48000.0)["bytes"]
+	_check(extras.set_own("schrei_2", bytes), "Eigener Sound wird gesetzt")
+	_check(not extras.set_own("schrei_3", PackedByteArray([1, 2, 3])), "Ungültiger Sound wird nicht gesetzt")
+	_check(extras.play_voice(1, "schrei_2"), "play_voice nimmt die eigene Aufnahme")
+	_check(FileAccess.file_exists(TEST_DIR + "extras/schrei_2.pcm")
+		and not FileAccess.file_exists(TEST_DIR + "extras/schrei_2.pcm.tmp"), "Sound liegt als .pcm auf der Platte")
+	extras.free()
+
+	var restarted: Node = EXTRAS_SCRIPT.new()
+	restarted.load_own()
+	_check(restarted.get_own("schrei_2") == bytes, "Sound ist nach dem Neustart byteweise gleich")
+	_check(restarted.missing_voices() == ["schrei_1", "schrei_3", "platsch_schrei"], "Nur die übrigen fehlen noch")
+	_check(restarted.get_voice(1, "schrei_2") != null, "Nach dem Neustart erklingt die eigene Stimme")
+
+	# Beschädigte Datei (ungerade Länge) ergibt Standard
+	var file := FileAccess.open(TEST_DIR + "extras/schrei_1.pcm", FileAccess.WRITE)
+	file.store_buffer(PackedByteArray([1, 2, 3]))
+	file.close()
+	restarted.load_own()
+	_check(restarted.get_own("schrei_1").is_empty(), "Beschädigte Datei ergibt Standard")
+	DirAccess.remove_absolute(TEST_DIR + "extras/schrei_1.pcm")
+
+	restarted.clear_own("schrei_2")
+	_check(not FileAccess.file_exists(TEST_DIR + "extras/schrei_2.pcm"), "„Standard“ löscht die Datei")
+	_check(not restarted.play_voice(1, "schrei_2"), "Danach gilt wieder der Standard-Sound")
+	restarted.load_own()
+	_check(restarted.get_own("schrei_2").is_empty(), "Gelöschter Sound bleibt gelöscht")
+
+	restarted.fill_for_test()
+	var all_full := true
+	for key: String in restarted.VOICE_KEYS:
+		var test_bytes: PackedByteArray = restarted.get_own(key)
+		all_full = all_full and test_bytes.size() == VoiceClip.MAX_BYTES and restarted.is_valid(key, test_bytes)
+	_check(all_full, "--extras-test füllt alle vier Sounds bis zur Obergrenze")
+	restarted.free()
+
+
+func _test_voice_transfer(network: Node) -> void:
+	print("Stimme verteilen")
+	_players(network, [1, 2, 3])
+	network.in_game = false
+	var extras := _new_extras()
+	var bytes := PackedByteArray()
+	bytes.resize(VoiceClip.MAX_BYTES)
+	for i in bytes.size():
+		bytes[i] = i % 251
+	_check(_deliver(extras, 2, true, 2, "schrei_3", bytes, extras.CHUNK), "Alle Teile werden quittiert")
+	_check(extras.get_data(2, "schrei_3") == bytes, "Host setzt den Sound aus 16-KB-Teilen zusammen")
+	var stream: AudioStreamWAV = extras.get_voice(2, "schrei_3")
+	_check(stream != null and stream.data == bytes, "Mitspieler hören den Sound von Spieler 2")
+	_check(extras.play_voice(2, "schrei_3") and not extras.play_voice(3, "schrei_3"),
+		"play_voice: Aufnahme für Spieler 2, Standard für Spieler 3")
+	var parts := ceili(float(bytes.size()) / extras.CHUNK)
+	for i in parts:
+		extras._tick(100.0 + i)
+		for j in extras.WINDOW_LOBBY:
+			extras._handle_ack(3)
+	_check(_chunks_to(3).size() == parts, "Host reicht den Sound in %d Teilen weiter" % parts)
+	_check(extras.is_valid("platsch_schrei", bytes) and not extras.is_valid("schrei_1", PackedByteArray([0])),
+		"Prüfung der Sound-Schlüssel")
+	_deliver(extras, 2, true, 2, "schrei_1", bytes.slice(0, 101), 50)
+	_check(extras.get_data(2, "schrei_1").is_empty(), "Kaputter Sound wird nicht gespeichert")
+	_check(extras._handle_chunk(2, true, 2, "schrei_1", VoiceClip.MAX_BYTES + 2, 0, bytes.slice(0, 10))
+		and extras._incoming.is_empty(), "Überlanger Sound wird verworfen")
+
+	# Neue Fassung ersetzt den Zwischenspeicher, Löschen führt zum Standard
+	var newer := bytes.slice(0, 2000)
+	_deliver(extras, 2, true, 2, "schrei_3", newer, 1000)
+	_check(extras.get_voice(2, "schrei_3").data == newer, "Neue Fassung ersetzt die alte Stimme")
+	extras._handle_chunk(2, true, 2, "schrei_3", 0, 0, PackedByteArray())
+	_check(extras.get_voice(2, "schrei_3") == null, "Gelöschter Sound → wieder Standard")
+	extras.free()
+
+
+# ---------------------------------------------------------------------------
 # Hilfsfunktionen
 # ---------------------------------------------------------------------------
+
+func _tone(rate: int, seconds: float, amplitude: float) -> PackedFloat32Array:
+	var samples := PackedFloat32Array()
+	samples.resize(int(rate * seconds))
+	for i in samples.size():
+		samples[i] = amplitude * sin(TAU * 220.0 * i / rate)
+	return samples
+
+
+func _silence(rate: int, seconds: float) -> PackedFloat32Array:
+	var samples := PackedFloat32Array()
+	samples.resize(int(rate * seconds))
+	return samples
+
 
 func _skin(hat: String, title: String) -> WalrusLook:
 	var look := WalrusLook.new()
