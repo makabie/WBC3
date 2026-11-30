@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan #2 – Mein Walross: Stimme, Foto, Skin</title>
+<style>
+:root { color-scheme: light dark; --bg:#f7f9fb; --card:#ffffff; --fg:#1c2733; --muted:#566575; --line:#d5dde5; --accent:#0b63a5; --soft:#e6f1fa; --warm:#fff3dc; --warmline:#c98a1b; --code:#eef2f6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#10161d; --card:#18212b; --fg:#e4ebf2; --muted:#9fb0c0; --line:#324050; --accent:#6db8f2; --soft:#17324a; --warm:#3a2d14; --warmline:#e0ad4f; --code:#0c1218; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui, "Segoe UI", sans-serif; overflow-wrap:break-word; }
+main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+main > header, main > section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:28px clamp(16px,4vw,40px); margin:0 0 28px; }
+h1 { font-size:clamp(1.6rem,5vw,2.3rem); line-height:1.2; margin:0 0 12px; }
+h2 { font-size:1.45rem; margin:0 0 14px; color:var(--accent); }
+h3 { font-size:1.18rem; margin:34px 0 10px; }
+h4 { margin:22px 0 6px; font-size:1rem; }
+p, ul, ol { margin:0 0 14px; }
+li { margin-bottom:7px; }
+.lead { font-size:1.15rem; color:var(--muted); margin:0; }
+.sub { border-top:2px solid var(--line); margin-top:30px; }
+code { font:0.88em/1.5 ui-monospace, Consolas, monospace; background:var(--code); padding:1px 5px; border-radius:4px; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; margin:0 0 16px; }
+pre code { padding:0; background:none; font-size:0.82rem; }
+.scroll { overflow-x:auto; margin-bottom:14px; }
+table { border-collapse:collapse; width:100%; font-size:0.95rem; }
+th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); overflow-wrap:normal; }
+.note { background:var(--soft); border-left:4px solid var(--accent); padding:12px 16px; border-radius:6px; margin:0 0 16px; }
+.ask { background:var(--warm); border-left:4px solid var(--warmline); padding:14px 18px; border-radius:6px; margin:0 0 18px; }
+.ask p:last-child, .ask ul:last-child, .note p:last-child { margin-bottom:0; }
+svg { display:block; width:100%; height:auto; margin:16px 0; }
+svg text { fill:var(--fg); font:15px system-ui, "Segoe UI", sans-serif; }
+svg .t { font-weight:600; }
+svg .s { font-size:13px; fill:var(--muted); }
+svg .b { fill:var(--soft); stroke:var(--accent); stroke-width:1.5; }
+svg .n { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+svg .l { stroke:var(--accent); stroke-width:2; fill:none; }
+svg .h { fill:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+<h1>Mein Walross: eigene Stimme, eigenes Foto, eigener Skin</h1>
+<p class="lead">Jeder Spieler gestaltet in der Lobby sein Walross – und alle Mitspieler hören seine Schreie, sehen sein Gesicht und seinen Skin im Match, ohne vorher etwas vorzubereiten.</p>
+</header>
+
+<section id="problem">
+<h2>Problem</h2>
+<ul>
+<li><strong>Alle klingen gleich.</strong> <code>WalrusHerd._cry_fx()</code> spielt für jeden <code>schrei_1</code> bis <code>schrei_3</code> aus <code>assets/sounds/</code>; beim Sturz kommt immer <code>platsch</code>.</li>
+<li><strong>Alle sehen gleich aus.</strong> <code>walrus_visual.gd</code> zeichnet Formen in der Spielerfarbe. Diese Farbe vergibt der Host (<code>_free_color()</code>), aussuchen kann man sie nicht.</li>
+<li><strong>Es gibt keinen Weg für Dateien.</strong> Das Netz überträgt nur Name, Farbe, Eingaben und Zustände. <code>microphone.gd</code> misst Lautstärken und verwirft die Samples.</li>
+<li><strong>Die Lobby ist voll.</strong> Sie ist auf 720&nbsp;px Höhe ausgereizt, neue Bereiche passen nicht mehr hinein.</li>
+<li><strong>Testen mit mehreren Instanzen</strong> auf einem PC geht mit eigenen Inhalten nicht: alle teilen sich <code>user://einstellungen.cfg</code>.</li>
+</ul>
+</section>
+
+<section id="ansatz">
+<h2>Lösung</h2>
+<p>Ein neuer Autoload <code>Extras</code> verwaltet pro Spieler sechs kleine <strong>Elemente</strong>: Skin, Foto, drei Schreie, einen Platsch-Schrei. Er lädt die eigenen von der Platte, verteilt sie in der Lobby und liefert dem Spiel zu einer Peer-ID Aussehen und Stimme. Fehlt ein Element, gilt der heutige Standard.</p>
+<svg viewBox="0 0 800 400" role="img" aria-label="Datenfluss: eigene Elemente vom Client über den Host zu allen anderen Spielern">
+<defs><marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="h" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="n" x="10" y="20" width="220" height="250" rx="12"/><text class="t" x="28" y="48">PC von Spieler A</text>
+<rect class="b" x="28" y="66" width="184" height="56" rx="8"/><text x="40" y="90">Seite „Mein Walross“</text><text class="s" x="40" y="110">Skin, Foto, Aufnahmen</text>
+<rect class="b" x="28" y="158" width="184" height="94" rx="8"/><text class="t" x="40" y="182">Extras</text><text class="s" x="40" y="204">speichert in user://</text><text class="s" x="40" y="224">prüft Größe und Format</text>
+<path class="l" d="M120 122V156" marker-end="url(#p)"/>
+<rect class="n" x="310" y="100" width="180" height="170" rx="12"/><text class="t" x="328" y="128">Host</text>
+<rect class="b" x="328" y="158" width="144" height="94" rx="8"/><text class="t" x="340" y="182">Extras</text><text class="s" x="340" y="204">prüft nochmals,</text><text class="s" x="340" y="224">leitet weiter</text>
+<rect class="n" x="570" y="20" width="220" height="250" rx="12"/><text class="t" x="588" y="48">PCs aller anderen</text>
+<rect class="b" x="588" y="158" width="184" height="94" rx="8"/><text class="t" x="600" y="182">Extras</text><text class="s" x="600" y="204">hält Fremdes nur</text><text class="s" x="600" y="224">im Arbeitsspeicher</text>
+<rect class="b" x="588" y="66" width="184" height="56" rx="8"/><text x="600" y="90">Match</text><text class="s" x="600" y="110">Grafik und Stimmen</text>
+<path class="l" d="M680 158V124" marker-end="url(#p)"/>
+<path class="l" d="M212 190H326" marker-end="url(#p)"/><text class="s" x="236" y="180">16-KB-Teile</text>
+<path class="l" d="M328 232H214" marker-end="url(#p)"/><text class="s" x="232" y="252">Quittung</text>
+<path class="l" d="M472 190H586" marker-end="url(#p)"/><text class="s" x="496" y="180">16-KB-Teile</text>
+<path class="l" d="M588 232H474" marker-end="url(#p)"/><text class="s" x="504" y="252">Quittung</text>
+<rect class="n" x="10" y="300" width="780" height="84" rx="12"/>
+<text x="28" y="332">Zeitpunkt: sofort beim Beitreten und nach jeder Änderung in der Lobby, nicht erst beim Matchstart.</text>
+<text class="s" x="28" y="360">Höchstens 4 unquittierte Teile pro Empfänger. So bleibt die Leitung frei für das Startsignal.</text>
+</svg>
+<p><strong>Warum Quittungen?</strong> Ein eigener ENet-Kanal allein reicht nicht, weil sich alle zuverlässigen Pakete eines Peers ein Sendefenster teilen. Das eigene kleine Fenster hält die Warteschlange kurz und passt sich langsamen Verbindungen an.</p>
+<p>Die Arbeit teilt sich in <strong>drei Pull Requests</strong>: Fundament mit Skins, dann Stimmen, dann Fotos. Jeder ist für sich spielbar.</p>
+</section>
+
+<section id="aenderungen">
+<h2>Änderungen je Bereich</h2>
+<div class="scroll"><table>
+<tr><th>Element</th><th>Format (Netz = Platte)</th><th>Obergrenze</th><th>Standard</th></tr>
+<tr><td><code>skin</code></td><td>Netz: JSON; Platte: <code>Settings</code>, Abschnitt <code>skin</code></td><td>1 KB</td><td>ohne Zubehör und Titel</td></tr>
+<tr><td><code>schrei_1..3</code>, <code>platsch_schrei</code></td><td>rohes PCM, 16 Bit, mono, 22 050 Hz; <code>user://extras/&lt;name&gt;.pcm</code></td><td>je 132 300 Byte (3 s)</td><td>heutige Sounds; kein Platsch-Schrei</td></tr>
+<tr><td><code>foto</code></td><td>PNG, 256×256, RGB; <code>user://extras/foto.png</code></td><td>200 000 Byte</td><td>gezeichnetes Gesicht</td></tr>
+</table></div>
+<p class="note">Schlimmster Fall bei 12 Spielern: rund 0,73 MB pro Spieler, also gut 8 MB pro Client und rund 88 MB, die der Host über die Lobbyzeit verteilt. Zugeschnittene Aufnahmen sind meist deutlich kürzer als 3 s.</p>
+
+<section id="paket-kern" class="sub">
+<h3>Paket 1 – Fundament und Skins</h3>
+
+<h4>Verteilung: <code>core/extras/extras.gd</code> (Autoload nach <code>Mic</code>)</h4>
+<p>Pro Empfänger gibt es eine Warteschlange. Eine neue Fassung ersetzt den alten Auftrag; ein Teil mit <code>offset 0</code> beginnt beim Empfänger immer neu. <code>total = 0</code> heißt „Element gelöscht“.</p>
+<pre><code>const CHUNK := 16384
+const WINDOW_LOBBY := 4        # unquittierte Teile pro Empfänger
+const MATCH_INTERVAL := 0.1    # im Match: 1 Teil, höchstens alle 0,1 s
+
+@rpc("any_peer", "call_remote", "reliable", 1)
+func _hello() -&gt; void           # Client → Host: "schick mir alles"
+
+@rpc("any_peer", "call_remote", "reliable", 1)
+func _chunk(owner_id: int, key: String, total: int, offset: int, data: PackedByteArray) -&gt; void:
+    var sender := multiplayer.get_remote_sender_id()
+    if multiplayer.is_server():
+        if not Network.players.has(sender):
+            return
+        owner_id = sender       # niemand liefert für andere
+    elif sender != 1:
+        return
+    _ack.rpc_id(sender)         # auch bei ungültigen Daten, sonst hängt der Sender
+    ...                         # Schlüssel, Größe, Offset prüfen; zusammensetzen; validieren
+
+@rpc("any_peer", "call_remote", "reliable", 1)
+func _ack() -&gt; void</code></pre>
+<ul>
+<li><strong>Ablauf:</strong> Bei <code>Network.joined</code> sendet der Client <code>_hello</code> und seine eigenen Elemente. Der Host speichert Gültiges, reiht es für alle anderen ein und schickt Neuen nach <code>_hello</code> den ganzen Bestand samt eigenen Elementen.</li>
+<li><strong>Prüfung:</strong> Nur bekannte Schlüssel. Überschreitet <code>total</code> das Limit oder passt der Offset nicht, wird der Transfer verworfen. Fertige Elemente prüft der Validator des Typs auf Host <em>und</em> Client.</li>
+<li><strong>Aufräumen:</strong> Neues Signal <code>Network.session_ended</code> in <code>leave()</code> leert fremde Elemente, Warteschlangen und Zähler. Verlässt jemand das Spiel, enden seine Aufträge sofort; seine Daten werden erst in der Lobby gelöscht, denn sein Walross ist im Match noch zu sehen. Gelöscht wird nur, wer vorher in der Liste stand: Kanal 1 kann die Spielerliste auf Kanal 0 überholen.</li>
+<li><strong>Zugriff:</strong> <code>get_look(peer_id) -&gt; WalrusLook</code>, <code>full_name(peer_id)</code>, <code>set_own(key, bytes)</code>, <code>clear_own(key)</code>, <code>pending_peers()</code>, Signal <code>changed(peer_id, key)</code>. Die eigene ID liest direkt den lokalen Bestand, daher wirkt der Skin auch offline im Übungsplatz.</li>
+</ul>
+
+<h4>Farbe bleibt Sache des Hosts: <code>core/network.gd</code></h4>
+<p>Farben bleiben eindeutig. Der Spieler äußert einen Wunsch; ist die Farbe frei, bekommt er sie, sonst behält er seine beziehungsweise erhält eine freie. Vergebene Farben sind in der Auswahl gesperrt. Im Match ist kein Wechsel möglich.</p>
+<pre><code># heute
+func _register(player_name_text: String, version: String)
+players[sender] = {"name": ..., "color": _free_color()}
+
+# neu
+func _register(player_name_text: String, version: String, color_wish: int)
+players[sender] = {"name": ..., "color": _free_color(color_wish)}
+
+@rpc("any_peer", "reliable")
+func _request_color(index: int)     # prüft Absender, in_game, Bereich, belegt</code></pre>
+<p>Der Wunsch liegt in <code>Settings</code> (<code>skin/farbe</code>, −1 = egal) und gilt auch für <code>host_game()</code>. <code>PROTOCOL_VERSION</code> steigt auf <code>"0.2"</code>; die Pakete 2 und 3 erhöhen auf <code>"0.3"</code> und <code>"0.4"</code>, damit keine gemischten Stände zusammen spielen.</p>
+
+<h4>Zeichnen: <code>core/walrus/</code></h4>
+<p>Die Zeichnung zieht aus <code>walrus_visual.gd</code> nach <code>walrus_painter.gd</code> um, damit Match und Vorschau denselben Code nutzen. <code>walrus_look.gd</code> hält Hut, Brille, Schnurrbart, Titel und später das Foto. <code>WalrusVisual</code> fragt den Look bei jedem Zeichnen ab, so wirken spät eingetroffene Daten sofort.</p>
+<pre><code># Gesichts-Koordinaten: +y = Blickrichtung, Augen bei (±8, -2)
+var face := Transform2D(walrus.facing - PI / 2, head_center)
+WalrusPainter.draw_accessories(self, look, face)</code></pre>
+<p>Auswahl, alles aus Formen wie bisher: Hut (Zylinder, Wikingerhelm, Krone, Pudelmütze), Brille (Sonnenbrille, Nerdbrille, Monokel), Schnurrbart (Kaiser, Buschig, Dünn), jeweils auch „keiner“. Der Titel hat höchstens 24 Zeichen, ohne Steuerzeichen. Unbekannte Werte werden zu „keiner“. Er erscheint in Lobbyliste, Rundensieg-Meldung und Siegertitel.</p>
+
+<h4>Oberfläche: <code>ui/</code></h4>
+<ul>
+<li>Dritte Seite <code>%WalrossSeite</code> neben <code>StartSeite</code> und <code>LobbySeite</code>. Ein Knopf „Mein Walross gestalten …“ in der <code>KnopfZeile</code> öffnet sie, „Fertig“ führt zurück. So wächst die Lobby nicht in der Höhe.</li>
+<li><code>ui/walrus_page.gd</code>: links <code>TabContainer</code> (jetzt „Skin“, später „Stimme“ und „Foto“, je eine eigene Datei), rechts Live-Vorschau. Änderungen speichern sofort; gesendet wird 0,5 s nach der letzten Eingabe.</li>
+<li>Autostart und Spielerliste müssen weiterlaufen, während die Seite offen ist. Die Sichtbarkeitsprüfung am Anfang von <code>_update_lobby()</code> wird dafür auf „Lobby oder Walross-Seite sichtbar“ erweitert. <code>_show_start()</code> blendet beide aus.</li>
+<li>Der Host sieht am Startknopf „(Extras laden noch bei 2 Spielern)“, solange <code>pending_peers()</code> nicht leer ist. Dafür gibt es ein Signal <code>transfer_changed</code>.</li>
+</ul>
+
+<h4>Testhilfen</h4>
+<p><code>--profil=NAME</code> legt Einstellungen und Extras unter <code>user://profile/NAME/</code> ab; Zeichen außer <code>a–z 0–9 _ -</code> werden abgelehnt. <code>Settings._ready()</code> setzt den Pfad vor dem Laden. <code>--autostart-delay=SEK</code> verzögert den automatischen Start.</p>
+</section>
+
+<section id="paket-sounds" class="sub">
+<h3>Paket 2 – Brüll-Sounds</h3>
+<h4>Aufnehmen: <code>core/microphone.gd</code></h4>
+<p>Die Samples werden dort abgegriffen, wo <code>_process()</code> sie heute nach der Pegelmessung verwirft. Während der Aufnahme ruht die Schrei-Erkennung.</p>
+<pre><code>var buffer := _capture.get_buffer(frames)
+if _recording:
+    for frame in buffer:
+        _samples.append((frame.x + frame.y) * 0.5)   # Rate: AudioServer.get_mix_rate()
+...
+if _measuring:
+    _measurements.append(current_db)
+elif uses_mic() and calibrated and not _recording:
+    _detect(delta)</code></pre>
+<ul>
+<li>Neu: <code>begin_recording()</code>, <code>end_recording() -&gt; PackedFloat32Array</code>, <code>cancel_recording()</code>, Signal <code>recording_limit_reached</code> nach 3 s. Messung und Aufnahme schließen sich aus.</li>
+<li>Vor dem Start <code>clear_buffer()</code>; <code>buffer_length</code> steigt von 0,1 s (Vorgabe) auf 0,5 s, damit ein Ruckler keine Lücke reißt.</li>
+<li>Funktioniert auch bei Quelle „Taste E“: Das Mikro geht nur für die Aufnahme an und danach wieder aus, falls es vorher aus war.</li>
+</ul>
+<h4>Verarbeiten: <code>core/extras/voice_clip.gd</code></h4>
+<p>Reine Funktionen ohne Autoloads: Mittelwert-Abtastung auf 22 050 Hz, Stille am Rand abschneiden, auf 3 s begrenzen, auf −1 dB Spitze anheben, 5 ms ein- und ausblenden. Unter 0,2 s oder leiser als −40 dB Spitze wird abgelehnt („Das war kaum zu hören. Nochmal, LAUTER!“). Dazu Validator (gerade Bytezahl, Grenzen) und <code>to_stream()</code> als <code>AudioStreamWAV</code>.</p>
+<h4>Abspielen</h4>
+<pre><code># walrus_herd.gd, heute            # neu
+Sfx.play("schrei_%d" % ...)         Extras.play_voice(w.peer_id, "schrei_%d" % ...)
+
+# walrus.gd, _on_alive_changed(): Platscher bleibt, der Schrei kommt dazu
+Sfx.play("platsch")
+Extras.play_voice(peer_id, "platsch_schrei")</code></pre>
+<p><code>play_voice()</code> nimmt die Aufnahme, sonst <code>Sfx.play(name)</code>; für <code>platsch_schrei</code> gibt es keine Datei, dann passiert wie heute nichts. Neu ist <code>Sfx.play_stream()</code>, eigene Stimmen laufen ohne Tonhöhen-Variation. <code>VOICES</code> steigt von 12 auf 24, sonst schneiden 12 gleichzeitige Schreie andere Effekte ab.</p>
+<h4>Oberfläche: <code>ui/voice_tab.gd</code></h4>
+<p>Gerätewahl, Pegel und vier Zeilen mit „Aufnehmen/Stopp“, „Anhören“ und „Standard“. <code>MicPanel</code> meldet über ein Signal die gelungene Kalibrierung. Sind noch nicht alle vier Sounds aufgenommen, öffnet sich danach direkt der Reiter „Stimme“. Wird das Match gestartet oder die Seite verlassen, bricht die Aufnahme sauber ab.</p>
+<p>Der Satz „nie dein Ton“ in README Abschnitt 5 und im Kopf von <code>microphone.gd</code> wird ersetzt durch: Live-Ton verlässt den PC nie, nur bewusst aufgenommene Sounds gehen an die Mitspieler.</p>
+</section>
+
+<section id="paket-foto" class="sub">
+<h3>Paket 3 – Foto</h3>
+<h4>Auswählen und zuschneiden: <code>ui/photo_tab.gd</code>, <code>ui/photo_cropper.gd</code></h4>
+<ul>
+<li><code>FileDialog</code> (nativ, Dateisystem-Zugriff) für PNG/JPG/JPEG bis 20 MB. Format nach den ersten Bytes statt nach der Endung; für die Bearbeitung auf höchstens 1024 px verkleinert.</li>
+<li>Kreis-Ausschnitt: ziehen, Mausrad oder Regler zum Zoomen, 90°-Drehknopf (Handyfotos können quer ankommen, weil der EXIF-Drehhinweis nicht ausgewertet wird). Der Ausschnitt bleibt immer im Bild.</li>
+<li>„Foto entfernen“ stellt das gezeichnete Gesicht wieder her. Speichern erst mit „Übernehmen“.</li>
+</ul>
+<h4>Format: <code>core/extras/face_photo.gd</code></h4>
+<p>Der Ausschnitt wird neu als PNG 256×256 RGB8 kodiert; Metadaten wie der Aufnahmeort gehen dabei verloren. Gespeichert wird ein Quadrat, rund wird es beim Zeichnen. Der Validator liest vor dem Dekodieren den PNG-Kopf an fester Stelle: Signatur, IHDR, Maße exakt 256×256. So kann ein manipuliertes Bild keinen riesigen Speicher anfordern.</p>
+<h4>Zeichnen: <code>walrus_painter.gd</code></h4>
+<pre><code>const PHOTO_RADIUS := 22.0   # heutiger Kopf: 15
+draw_colored_polygon(circle_points, Color.WHITE, circle_uvs, look.photo)</code></pre>
+<ul>
+<li>Das Foto sitzt leicht in Blickrichtung versetzt auf dem Körper und bleibt <strong>aufrecht</strong>. Bei 12 Spielern zoomt die Kamera auf rund 0,52: Der heutige Kopf hätte bei 720 px Höhe nur etwa 16 px Durchmesser, mit dem größeren Radius sind es etwa 23 px (bei 1080 px etwa 34 px).</li>
+<li>Ring in Spielerfarbe um das Foto. Beim Ausrutschen dreht es sich mit. Stoßzähne beginnen am Fotorand, damit Hiebe sichtbar bleiben. Zubehör liegt passend skaliert darüber.</li>
+<li>Textur mit Mipmaps und passendem Filter gegen Flimmern. Die Lobbyliste zeigt das Foto als kleines Symbol.</li>
+</ul>
+</section>
+</section>
+
+<section id="entscheidungen">
+<h2>Offene Entscheidungen</h2>
+<p>Ohne Antwort im Pull Request gilt jeweils die Empfehlung.</p>
+<div class="ask">
+<p><strong>1. Darf der Host starten, während noch Extras übertragen werden?</strong></p>
+<ul>
+<li><strong>A – Ja, mit Hinweis am Knopf (Empfehlung).</strong> Nie blockiert; der Rest tröpfelt gedrosselt im Match nach. Wer als Letzter kam, klingt kurz nach Standard.</li>
+<li>B – Nein, Knopf gesperrt. Garantiert vollständig, aber ein langsamer PC hält alle auf.</li>
+</ul>
+</div>
+<div class="ask">
+<p><strong>2. Soll der Titel auch über dem Walross stehen?</strong></p>
+<ul>
+<li><strong>A – Nein (Empfehlung).</strong> Lobby, Rundensieg und Siegerehrung reichen; bei 12 Walrossen wird es sonst unübersichtlich.</li>
+<li>B – Ja, nur während des Countdowns. Lustiger Auftritt, etwas mehr Gewusel.</li>
+</ul>
+</div>
+</section>
+
+<section id="risiken">
+<h2>Risiken</h2>
+<div class="scroll"><table>
+<tr><th>Risiko</th><th>Umgang</th></tr>
+<tr><td>Übertragung bremst Matchstart oder Spielfluss</td><td>Verteilung früh in der Lobby, höchstens 64 KB unterwegs pro Empfänger, im Match höchstens 160 KB/s pro Empfänger, Start wartet nie. Lasttest mit 12 Instanzen.</td></tr>
+<tr><td>Kaputte oder zu große Daten</td><td>Limits vor dem Puffern, Validierung auf Host und Client, im Zweifel Standard. Beim Laden von der Platte gilt dieselbe Prüfung.</td></tr>
+<tr><td>Privatsphäre: Stimme und Gesicht</td><td>Nur Mitspieler derselben Sitzung erhalten sie, nur im Arbeitsspeicher; nach dem Verlassen weg. Keine Metadaten. Aufnahme nur per Knopf.</td></tr>
+<tr><td>Wiedergabe über Lautsprecher löst fremde Mikros aus</td><td>Besteht schon mit den heutigen Sounds; Headset und Push-to-Roar helfen. Hinweis in der README.</td></tr>
+<tr><td>Abbruch mitten im Schreiben</td><td>Erst in eine Nebendatei schreiben, dann umbenennen.</td></tr>
+<tr><td>Umbau der Walross-Grafik verändert das Aussehen</td><td>Ohne Extras muss das Bild unverändert sein; Vergleich per <code>--screenshot</code>.</td></tr>
+</table></div>
+</section>
+
+<section id="tests">
+<h2>Tests</h2>
+<div class="scroll"><table>
+<tr><th>Akzeptanzkriterium</th><th>Nachweis</th></tr>
+<tr><td>Schreie in eigener Stimme hören</td><td><code>tests/test_extras.gd</code>: Aufnahme → Bytes → Stream; <code>play_voice</code> wählt Aufnahme oder Standard. Manuell: drei Instanzen mit <code>--profil</code>, alle vier Sounds.</td></tr>
+<tr><td>Fotos auf den Walrossen</td><td>Automatisch: PNG-Roundtrip, falsche Maße abgelehnt, Look enthält Textur. Manuell: Bildschirmfoto eines Clients mit zwei fremden Fotos, auch quer aufgenommene JPGs.</td></tr>
+<tr><td>Nach Neustart noch da</td><td>Automatisch: speichern, neue Extras-Instanz, laden, byteweise vergleichen; beschädigte Datei ergibt Standard. Manuell: Instanz mit gleichem Profil neu starten.</td></tr>
+<tr><td>12 Spieler ohne Verzögerung</td><td><code>tests/lasttest_extras.py</code>, siehe unten.</td></tr>
+</table></div>
+<p><strong>Automatischer Test</strong> <code>tests/test_extras.gd</code> nach dem Muster von <code>test_mikrofon.gd</code>, eigene Dateien, eigenes Verzeichnis. Zusätzlich: Zusammensetzen, Neustart bei Offset 0, falscher Offset, Überlänge, unbekannter Schlüssel, Löschen, Fremd-Absender, Farbkonflikt, Titelbereinigung, Sendefenster mit fehlender Quittung, Aufräumen. Der bestehende Mikrofon-Test bleibt grün. Jedes Paket ergänzt seine Fälle.</p>
+<p><strong>Lasttest:</strong> startet 12 headless Instanzen mit <code>--profil</code> und <code>--extras-test</code> (füllt alle vorhandenen Elementtypen mit Maximalgrößen, ohne sie zu speichern). Jeder Client protokolliert, wann alle fremden Elemente da sind. Die Dauer „Match startet“ bis „Runde 1 startet“ wird mit einem Lauf ohne Extras verglichen.</p>
+<ul>
+<li>Lauf A mit <code>--autostart-delay=30</code>: alle Clients vollständig vor dem Start; Start höchstens 0,5 s langsamer als ohne Extras.</li>
+<li>Lauf B ohne Verzögerung: gleiche 0,5-s-Grenze, Übertragung wird im Match fertig, niemand verliert die Verbindung.</li>
+</ul>
+<p>Der Lasttest entsteht in Paket 1 und läuft in jedem Paket; in Paket 3 gilt er mit allen Elementen als Abnahme.</p>
+</section>
+
+<section id="reihenfolge">
+<h2>Umsetzung</h2>
+<ol>
+<li><strong>Paket 1 (Fundament und Skins):</strong> <code>--profil</code>, Extras mit Tests, Farbwunsch, Painter-Umbau mit Bildvergleich, Walross-Seite, Lasttest, README (Abschnitte 3, 7, 10, 11).</li>
+<li><strong>Paket 2 (Brüll-Sounds), nach 1:</strong> Aufnahme im Mikrofon-Modul, <code>voice_clip.gd</code>, Wiedergabe, Reiter „Stimme“ mit Anschluss an den Brüll-Test, README Abschnitt 5.</li>
+<li><strong>Paket 3 (Foto), nach 2:</strong> <code>face_photo.gd</code>, Zuschneiden, Zeichnen, Lobby-Symbole, README, Gesamt-Lasttest und Abnahme aller vier Kriterien.</li>
+</ol>
+<p>Alle neuen Dateien folgen dem Bestand: deutsche Kommentare und Texte, Oberfläche im Code wie <code>MicPanel</code>, getypte GDScript-Funktionen. Zu jedem neuen Skript gehört die von Godot erzeugte <code>.uid</code>-Datei.</p>
+</section>
+
+</main>
+</body>
+</html>

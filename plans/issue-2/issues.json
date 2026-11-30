@@ -1,0 +1,23 @@
+[
+  {
+    "key": "extras-kern",
+    "title": "Extras 1/3: Fundament (Speichern & Verteilen) und Walross-Skins",
+    "body": "Liefert den Autoload `Extras` (lokal laden, in der Lobby über den Host verteilen, prüfen), die Seite „Mein Walross“ mit Vorschau sowie Farbe, Hut, Brille, Schnurrbart und Titel. Dazu die Testhilfen `--profil`, `--autostart-delay`, `--extras-test` und den Lasttest mit 12 Instanzen. Abnahme: Mitspieler sehen den Skin in Lobby und Match, er ist nach einem Neustart noch da, ohne Skin sieht das Walross aus wie bisher, `tests/test_extras.gd` und beide Lasttest-Läufe bestehen.",
+    "plan_anchor": "paket-kern",
+    "blocked_by": []
+  },
+  {
+    "key": "extras-sounds",
+    "title": "Extras 2/3: Brüll-Sounds aufnehmen und im Match hören",
+    "body": "Jeder nimmt in der Lobby Grunzen, Brüllen, Urschrei und Platsch-Schrei auf (je höchstens 3 s), hört sie probe und nimmt sie bei Bedarf neu auf; nach dem Brüll-Test öffnet sich der Reiter direkt. Abnahme: Mitspieler hören die Schreie in der eigenen Stimme des Spielers, die Aufnahmen überstehen einen Neustart, ohne Aufnahme gelten die Standard-Sounds, automatische Tests und Lasttest bestehen.",
+    "plan_anchor": "paket-sounds",
+    "blocked_by": ["extras-kern"]
+  },
+  {
+    "key": "extras-foto",
+    "title": "Extras 3/3: Foto als Walross-Gesicht und Gesamtabnahme",
+    "body": "Jeder wählt ein PNG/JPG, schneidet es rund zu (verschieben, zoomen, drehen) und trägt es als Gesicht auf seinem Walross; die Lobbyliste zeigt es als Symbol. Abnahme: Fotos der Mitspieler sind auf deren Walrossen zu sehen und nach einem Neustart noch da, ungültige Bilder werden abgelehnt, der Lasttest mit 12 Spielern und allen Elementen besteht. Danach sind alle vier Akzeptanzkriterien des Haupt-Issues nachgewiesen.",
+    "plan_anchor": "paket-foto",
+    "blocked_by": ["extras-sounds"]
+  }
+]
