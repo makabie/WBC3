@@ -9,7 +9,7 @@
   {
     "key": "intro",
     "title": "Inszenierung 2/3: Episches Intro",
-    "body": "Liefert die Intro-Szene mit sechs Standbildern, langsamer Kamerafahrt, Erzählerstimme, Untertiteln und Musik (30–45 s) als neue Startszene.\n\nAbnahme: Das Intro läuft beim Spielstart und lässt sich mit einer beliebigen Taste (außer F11) überspringen. Mit Test-Argumenten oder `--headless` startet direkt das Menü, `--intro` erzwingt das Intro. `tests/test_intro.gd` ist grün.",
+    "body": "Liefert die Intro-Szene mit fünf gezeichneten Standbildern und dem Titelbild aus dem Review als Schlussszene, langsamer Kamerafahrt, Erzählerstimme, Untertiteln und Musik (30–45 s) als neue Startszene. Das Titelbild (`assets/titelbild.png`) erscheint außerdem im Hauptmenü und dient als Programmsymbol.\n\nAbnahme: Das Intro läuft beim Spielstart, endet mit dem Titelbild und lässt sich mit einer beliebigen Taste (außer F11) überspringen. Mit Test-Argumenten oder `--headless` startet direkt das Menü, `--intro` erzwingt das Intro. Das Hauptmenü zeigt das Titelbild. `tests/test_intro.gd` ist grün.",
     "plan_anchor": "intro",
     "blocked_by": ["stimme-ansager"]
   },

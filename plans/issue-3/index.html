@@ -206,12 +206,21 @@ const SCENES := [
 ]
 # Dauer einer Szene = max(dauer, Announcer.get_length(text) + 0.6)</code></pre>
 <ul>
-<li><strong>Bilder:</strong> sechs eigene SVG-Bilder (1920 × 1080) in <code>assets/intro/</code>: Eiswüste, zufriedene Herde, schmelzende Scholle, Duell, einsamer Sieger, brüllendes Walross mit Titel. Nur Formen und Verläufe, kein SVG-Text und keine Filter. Wer eigene Bilder will, legt <code>bild_1.png</code> oder <code>.jpg</code> daneben; diese gehen vor.</li>
+<li><strong>Bilder:</strong> fünf eigene SVG-Bilder (1920 × 1080) in <code>assets/intro/</code>: Eiswüste, zufriedene Herde, schmelzende Scholle, Duell, einsamer Sieger. Nur Formen und Verläufe, kein SVG-Text und keine Filter. Wer eigene Bilder will, legt <code>bild_1.png</code> oder <code>.jpg</code> daneben; diese gehen vor.</li>
+<li><strong>Szene 6 ist das Titelbild</strong> (siehe unten): Zum Schlussruf „Walross … Battle … Cry!“ zoomt die Kamera auf das Titelbild, darunter steht groß der Spielname. Das ist der Höhepunkt des Intros.</li>
 <li><strong>Kamerafahrt:</strong> Jedes Bild zoomt und schwenkt langsam (Tween auf Skalierung und Position, 100 → 115 %, nie mit sichtbarem Rand), dazwischen 0,8 s Überblendung. Schwarze Balken, Untertitel aus <code>stimme.cfg</code>, Musik <code>intro</code>.</li>
 <li><strong>Überspringen:</strong> jede Taste (außer F11, schaltet Vollbild) oder Mausklick, ohne Tastenwiederholungen und erst nach 0,3 s. Blendet in 0,3 s aus, stoppt Stimme und Musik. Hinweis „Beliebige Taste = überspringen“ unten rechts.</li>
 <li><strong>Tests und Bots bleiben schnell:</strong> mit <code>--headless</code> oder irgendeinem Test-Argument geht es sofort ins Menü. Neues Argument <code>--intro</code> erzwingt das Intro, auch mit <code>--screenshot</code>. Alle übrigen Argumente wertet weiter das Menü aus.</li>
 </ul>
-<p><strong>README:</strong> Überspringen in Abschnitt 4, <code>--intro</code> in Abschnitt 7, Bildquelle, Projektaufbau.</p>
+<h4>Titelbild – assets/titelbild.png (vom Reviewer geliefert)</h4>
+<p>Das Bild aus dem Review-Kommentar (554 × 554 px, quadratisch) wird unverändert als <code>assets/titelbild.png</code> eingecheckt und an drei Stellen genutzt:</p>
+<ul>
+<li><strong>Intro, Szene 6:</strong> mittig, auf volle Bildhöhe abzüglich Untertitel skaliert (lineare Filterung), mit hellem Eisrahmen. Die Fläche links und rechts füllt eine abgedunkelte, stark vergrößerte Kopie desselben Bildes. Zoom hier nur 100 → 108 %, damit die Vergrößerung nicht zu unscharf wird.</li>
+<li><strong>Hauptmenü:</strong> kleines Titelbild (rund 160 px) über dem Label <code>Titel</code> in <code>ui/main_menu.tscn</code>, nur auf der Startseite. So schlägt das Menü die Brücke zum Intro.</li>
+<li><strong>Programmsymbol:</strong> <code>config/icon</code> in <code>project.godot</code> zeigt auf das Titelbild (Fenster, Taskleiste, Export). <code>icon.svg</code> bleibt liegen, wird aber nicht mehr benutzt.</li>
+</ul>
+<p>Die Datei wird beim Umsetzen von <code>https://github.com/user-attachments/assets/902531cf-1af0-46de-809c-ad0abb827684</code> geladen (Link aus dem Review-Kommentar). Klappt das nicht, gilt Paket 2 als blockiert (Bitte um Ablage im Repo); kein Ersatzbild erfinden.</p>
+<p><strong>README:</strong> Überspringen in Abschnitt 4, <code>--intro</code> in Abschnitt 7, Bildquellen (Titelbild: eigenes Bild des Projekts), Projektaufbau.</p>
 </section>
 
 <section class="card" id="siegerehrung">
@@ -288,6 +297,7 @@ Evening.record_match(winner if regular else 0, scores, Stats.data)  # vor _show_
 <thead><tr><th>Risiko</th><th>Umgang</th></tr></thead>
 <tbody>
 <tr><td>Piper oder Stimmmodell lassen sich beim Umsetzen nicht laden</td><td>Das Spiel läuft auch ohne Stimme, aber Paket 1 gilt dann <strong>nicht</strong> als fertig: als blockiert melden, mit dem genauen Befehl für einen Menschen. Keine Ersatztöne als „Stimme“ ausgeben.</td></tr>
+<tr><td>Titelbild ist mit 554 px klein für ein Vollbild</td><td>Nicht bildschirmfüllend strecken: mittig mit Rahmen und unscharfer Hintergrundkopie, wenig Zoom. Liefert jemand eine größere Fassung, ersetzt sie einfach die Datei.</td></tr>
 <tr><td>Ansager aus Lautsprechern löst das Mikrofon aus</td><td>Gilt schon für heutige Effekte. Headset, Brüll-Test und Push-to-Roar helfen; Hinweis ins README.</td></tr>
 <tr><td>Ansager nervt</td><td>Warteschlange, Verfall, Sperrzeit, einmal pro Runde beim Schollenbruch</td></tr>
 <tr><td>Alte und neue Version mischen</td><td>Höhere <code>PROTOCOL_VERSION</code> lehnt mit verständlicher Meldung ab</td></tr>
@@ -303,7 +313,7 @@ Evening.record_match(winner if regular else 0, scores, Stats.data)  # vor _show_
 <table>
 <thead><tr><th>Akzeptanzkriterium</th><th>Nachweis</th></tr></thead>
 <tbody>
-<tr><td>Intro läuft beim Start und lässt sich überspringen</td><td><code>tests/test_intro.gd</code>: Hauptszene ist das Intro, Gesamtdauer 30–45 s, alle Bilder und Texte vorhanden, ein Tastendruck führt ins Menü, F11 nicht. Von Hand: Screenshot mit <code>--intro</code>.</td></tr>
+<tr><td>Intro läuft beim Start und lässt sich überspringen</td><td><code>tests/test_intro.gd</code>: Hauptszene ist das Intro, Gesamtdauer 30–45 s, alle Bilder und Texte vorhanden, Szene 6 nutzt <code>assets/titelbild.png</code>, ein Tastendruck führt ins Menü, F11 nicht. Von Hand: Screenshot von Szene 6 mit <code>--intro</code> und vom Hauptmenü mit Titelbild.</td></tr>
 <tr><td>Ansager reagiert auf mindestens 4 Ereignisse</td><td><code>tests/test_ansager.gd</code>: Eisscholle mit drei Walrossen; je ein Test für alle fünf Rufe (Doppel-Platsch ja bei 0,5 s, nein bei 2 s, dritter Sturz ohne zweiten Ruf; Schollenbruch nur einmal je Runde). Warteschlange, Verfall, unbekannter Schlüssel.</td></tr>
 <tr><td>Stimme vollständig</td><td><code>python tools/stimme_erzeugen.py --pruefen</code> meldet keine Lücke</td></tr>
 <tr><td>Host löst Siegerehrung aus; Podest und Sonderpreise</td><td><code>tests/test_abend.gd</code>: zwei Matches werden addiert, Neuverbinden mit neuer Peer-ID bleibt eine Zeile, doppelte Namen, Rangfolge, Gleichstand, „nicht vergeben“, abgebrochenes Match ohne Matchsieg, Speichern/Laden/12-Stunden-Grenze, Fisch wird gezählt. Von Hand: drei Instanzen mit Bots und <code>--mode-set=siege_fuer_match:1</code>; Knopf auf Endbildschirm und in der Lobby, Screenshot auf Host und Client.</td></tr>
@@ -316,7 +326,7 @@ Evening.record_match(winner if regular else 0, scores, Stats.data)  # vor _show_
 <h2>7. Reihenfolge</h2>
 <ol>
 <li><strong><a href="#stimme-ansager">Paket 1</a>:</strong> <code>stimme.cfg</code> → Erzeugerskript und Audiodateien → <code>Announcer</code> → Signal, RPC, Auslöser → HUD → <code>Music</code> und Musikstücke → Tests → README.</li>
-<li><strong><a href="#intro">Paket 2</a></strong> (braucht 1): Bilder → Intro-Szene → Überspringen und Test-Argumente → Hauptszene umstellen → Tests → README.</li>
+<li><strong><a href="#intro">Paket 2</a></strong> (braucht 1): Titelbild ablegen → übrige Bilder → Intro-Szene → Überspringen und Test-Argumente → Hauptszene umstellen → Titelbild im Menü und als Programmsymbol → Tests → README.</li>
 <li><strong><a href="#siegerehrung">Paket 3</a></strong> (braucht 1): Möwen-Statistik und eindeutige Namen → <code>Evening</code> mit Tests → Knöpfe und RPC → Porträt → Siegerehrungs-Szene → README.</li>
 </ol>
 <p>In jedem Paket am Ende einmal <code>Godot --headless --path . --import</code> ausführen und die neuen <code>.import</code>- und <code>.uid</code>-Dateien mit einchecken. Neue Autoloads in <code>project.godot</code> nach <code>Network</code> eintragen, wenn sie es benutzen.</p>
