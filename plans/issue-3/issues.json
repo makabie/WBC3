@@ -1,0 +1,23 @@
+[
+  {
+    "key": "stimme-ansager",
+    "title": "Inszenierung 1/3: Stimme & Ansager",
+    "body": "Liefert die Texte in `config/stimme.cfg`, das Piper-Skript `tools/stimme_erzeugen.py` samt erzeugten Audiodateien, die Autoloads `Announcer` und `Music`, die Musikstücke und die Ansager-Rufe im Match.\n\nAbnahme: Doppel-Platsch, Schollenbruch, Urschrei, Letztes Walross und Sudden Death werden auf allen PCs gesprochen und angezeigt. `tests/test_ansager.gd` ist grün, `stimme_erzeugen.py --pruefen` meldet keine Lücke, das README nennt Anleitung und Quellen.",
+    "plan_anchor": "stimme-ansager",
+    "blocked_by": []
+  },
+  {
+    "key": "intro",
+    "title": "Inszenierung 2/3: Episches Intro",
+    "body": "Liefert die Intro-Szene mit fünf gezeichneten Standbildern und dem Titelbild aus dem Review als Schlussszene, langsamer Kamerafahrt, Erzählerstimme, Untertiteln und Musik (30–45 s) als neue Startszene. Das Titelbild (`assets/titelbild.png`) erscheint außerdem im Hauptmenü und dient als Programmsymbol.\n\nAbnahme: Das Intro läuft beim Spielstart, endet mit dem Titelbild und lässt sich mit einer beliebigen Taste (außer F11) überspringen. Mit Test-Argumenten oder `--headless` startet direkt das Menü, `--intro` erzwingt das Intro. Das Hauptmenü zeigt das Titelbild. `tests/test_intro.gd` ist grün.",
+    "plan_anchor": "intro",
+    "blocked_by": ["stimme-ansager"]
+  },
+  {
+    "key": "siegerehrung",
+    "title": "Inszenierung 3/3: Abend-Wertung & Siegerehrung",
+    "body": "Liefert die Wertung über alle Matches des Abends (Autoload `Evening`, eindeutige Spielernamen, Möwen-Statistik) und die Siegerehrung mit Podest der Top 3, vier Sonderpreisen und dem Titel „Walross-Häuptling des Abends“. Fotos und Schreie aus #2 werden genutzt, wenn vorhanden.\n\nAbnahme: Der Host startet die Siegerehrung vom Endbildschirm oder aus der Lobby, alle PCs zeigen Podest und Sonderpreise, danach geht es zurück in die Lobby. `tests/test_abend.gd` ist grün.",
+    "plan_anchor": "siegerehrung",
+    "blocked_by": ["stimme-ansager"]
+  }
+]
