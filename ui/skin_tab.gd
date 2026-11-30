@@ -5,7 +5,8 @@ extends VBoxContainer
 ## der letzten Eingabe an die Mitspieler geschickt.
 ##
 ## Die Farbe vergibt der Host: Man äußert einen Wunsch, vergebene Farben sind
-## gesperrt.
+## gesperrt. Offline (Seite aus dem Hauptmenü geöffnet) ist nichts gesperrt –
+## die gewählte Farbe gilt als Wunsch für die nächste Lobby.
 
 const SWATCH_SIZE := Vector2(34, 34)
 
@@ -14,13 +15,15 @@ var _hat_select: OptionButton
 var _glasses_select: OptionButton
 var _mustache_select: OptionButton
 var _title_edit: LineEdit
+var _color_label: Label
 
 
 func _ready() -> void:
 	name = "Skin"
 	add_theme_constant_override("separation", 8)
 
-	_add_label(self, "Farbe (vergebene Farben sind gesperrt):")
+	_color_label = _add_label(self, "")
+	_color_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var grid := GridContainer.new()
 	grid.columns = 6
 	add_child(grid)
@@ -59,6 +62,8 @@ func _ready() -> void:
 	add_child(hint)
 
 	Network.players_changed.connect(_update_colors)
+	# leave() leert die Spielerliste, ohne players_changed zu senden
+	Network.session_ended.connect(_update_colors)
 	_update_colors()
 
 
@@ -104,6 +109,7 @@ func _on_color_pressed(index: int) -> void:
 ## Eigene Farbe markieren, vergebene sperren.
 func _update_colors() -> void:
 	var me := Network.my_id()
+	_color_label.text = "Farbe (vergebene Farben sind gesperrt):" if Network.players.has(me) 		else "Wunschfarbe (du bekommst sie, wenn sie in der Lobby noch frei ist):"
 	var current := -1
 	if Network.players.has(me):
 		current = Network.players[me]["color"]

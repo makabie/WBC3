@@ -56,15 +56,15 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 2. Das Spiel des Hosts erscheint automatisch in der Liste **„Spiele im LAN“** → auswählen → **Beitreten**.
 3. Taucht es nicht auf: IP-Adresse des Hosts eintippen → **Per IP beitreten**.
 
-**Mein Walross gestalten:** In der Lobby öffnet **„Mein Walross gestalten …“** eine eigene Seite mit Live-Vorschau:
+**Mein Walross gestalten:** Gleich im Hauptmenü (unter dem Namen) und auch in der Lobby öffnet **„Mein Walross gestalten …“** eine eigene Seite mit Live-Vorschau. Wer in Ruhe vor der Party basteln will, muss also kein Spiel hosten:
 
-- **Farbe:** Wunschfarbe anklicken. Farben, die schon jemand hat, sind gesperrt – jede Farbe gibt es nur einmal.
+- **Farbe:** Wunschfarbe anklicken. In der Lobby sind Farben, die schon jemand hat, gesperrt – jede Farbe gibt es nur einmal. Im Hauptmenü ist nichts gesperrt: Die Farbe ist dann ein **Wunsch**. Beim Hosten oder Beitreten bekommst du sie, wenn sie in der Lobby noch frei ist, sonst die erste freie. Der Wunsch bleibt gespeichert und gilt beim nächsten Mal wieder.
 - **Hut** (Zylinder, Wikingerhelm, Krone, Pudelmütze), **Brille** (Sonnenbrille, Nerdbrille, Monokel) und **Schnurrbart** (Kaiser, Buschig, Dünn).
 - **Titel** (höchstens 24 Zeichen), z. B. „der Schreckliche“. Er steht in der Spielerliste, bei Rundensiegen und bei der Siegerehrung.
 - **Stimme** (eigener Reiter): **Grunzen**, **Brüllen**, **Urschrei** und **Platsch-Schrei** selbst aufnehmen – siehe [Abschnitt 5](#5-mikrofon--brüll-test).
 - **Foto** (eigener Reiter): Dein Gesicht auf dem Walross. **„Bild auswählen …“** öffnet ein PNG oder JPG (höchstens 20 MB). Dann den runden Ausschnitt **verschieben** (mit der Maus ziehen), **zoomen** (Mausrad oder Regler) und bei Bedarf **um 90° drehen** (Handyfotos kommen manchmal quer an). Erst **„Übernehmen“** speichert und verschickt das Foto. **„Foto entfernen“** bringt das gezeichnete Gesicht zurück. In der Spielerliste erscheint das Foto als kleines rundes Symbol.
 
-Alles wird sofort auf deinem PC gespeichert und automatisch an die Mitspieler geschickt – sie sehen dein Walross in der Lobby und im Match. **„Fertig“** führt zurück in die Lobby. Solange noch Extras übertragen werden, zeigt der Host-Knopf „(Extras laden noch bei … Spielern)“ – starten kann er trotzdem jederzeit.
+Alles wird sofort auf deinem PC gespeichert und automatisch an die Mitspieler geschickt (im Hauptmenü gestaltet: sobald du hostest oder beitrittst) – sie sehen dein Walross in der Lobby und im Match. **„Fertig“** führt dorthin zurück, wo du herkamst: in die Lobby oder ins Hauptmenü. Während „Verbinde mit …“ ist der Knopf im Hauptmenü kurz gesperrt. Solange noch Extras übertragen werden, zeigt der Host-Knopf „(Extras laden noch bei … Spielern)“ – starten kann er trotzdem jederzeit.
 
 Nach dem Match geht es automatisch zurück in die Lobby. Wer mitten im Match geht, scheidet aus – das Spiel läuft für die anderen weiter.
 
@@ -95,7 +95,7 @@ In der Lobby unter **Battle Cry**:
 
 Danach kannst du in der Lobby testen: Erkannte Schreie werden direkt angezeigt.
 
-**Eigene Schreie aufnehmen:** Auf der Seite **„Mein Walross gestalten …“** im Reiter **„Stimme“** (nach dem ersten gelungenen Brüll-Test öffnet er sich von selbst, solange noch Aufnahmen fehlen):
+**Eigene Schreie aufnehmen:** Auf der Seite **„Mein Walross gestalten …“** im Reiter **„Stimme“** – das geht auch ohne Lobby direkt aus dem Hauptmenü (in der Lobby öffnet sich der Reiter nach dem ersten gelungenen Brüll-Test öffnet er sich von selbst, solange noch Aufnahmen fehlen):
 
 - Vier Sounds: **Grunzen**, **Brüllen** und **Urschrei** (die drei Stufen des Battle Cry) und den **Platsch-Schrei**, wenn dein Walross ins Wasser fällt.
 - **Aufnehmen** → losbrüllen → **Stopp** (nach spätestens **3 Sekunden** stoppt die Aufnahme von selbst). Stille am Anfang und Ende wird abgeschnitten, die Lautstärke angeglichen. War es zu leise oder zu kurz, heißt es: „Nochmal, LAUTER!“
@@ -161,6 +161,8 @@ rem Schrei-Erkennung
 %GODOT% --headless --path . -s res://tests/test_mikrofon.gd
 rem Extras: Skin, Stimme, Foto, Speichern, Verteilen, Farbwünsche
 %GODOT% --headless --path . -s res://tests/test_extras.gd
+rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
+%GODOT% --headless --path . -s res://tests/test_menue.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
 %GODOT% --path . -s res://tests/test_walross_bild.gd
 ```
@@ -232,6 +234,8 @@ sudo ufw allow 24680:24681/udp
 - Linux: `~/.local/share/godot/app_userdata/Walross Battle Cry/einstellungen.cfg`
 - Mit `--profil=NAME` stattdessen im Unterordner `profile/NAME/`
 
+Einmal gestaltet, gilt dein Walross (Farbwunsch, Hut, Brille, Schnurrbart, Titel, Stimme, Foto) in **allen Spielmodi** – auch in künftigen. Es gibt genau ein Walross pro PC (bzw. pro `--profil`), keine Varianten je Modus.
+
 **Eigene Aufnahmen** (Reiter „Stimme“) liegen daneben im Unterordner `extras/` als `schrei_1.pcm` … `platsch_schrei.pcm` (rohes 16-Bit-PCM, mono, 22 050 Hz). Löschen = Standard-Sound.
 
 **Das eigene Foto** (Reiter „Foto“) liegt dort als `extras/foto.png` – nur der zugeschnittene Ausschnitt (256×256 Pixel, neu gespeichert, ohne Ortsangaben oder andere Metadaten des Originals). Löschen = gezeichnetes Gesicht.
@@ -302,6 +306,8 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 | `is_match_over(...)` | Host | optional: eigene Regel fürs Matchende |
 
 Die Walrosse bringt man mit dem fertigen Baustein `core/walrus/walrus_herd.gd` (Knoten *WalrusHerd*) ins Spiel – siehe `modes/eisscholle/eisscholle.tscn`.
+
+**Aussehen gehört dem Spieler, nicht dem Modus.** Wer die *WalrusHerd* benutzt, bekommt Skin, Farbe und Stimme automatisch. Wer selbst zeichnet, nimmt `WalrusPainter` mit `Extras.get_look(id)` und `Network.player_color(id)`, für Schreie `Extras.play_voice()` und für Namen `Extras.full_name()`. Ein Modus speichert nie ein eigenes Aussehen.
 
 ## 13. Hilfe, es geht nicht!
 

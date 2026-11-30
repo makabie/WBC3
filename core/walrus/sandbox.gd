@@ -30,11 +30,14 @@ func _ready() -> void:
 	elif args.has("join"):
 		Network.join_game(args["join"], args.get("name", "Gast"))
 	else:
+		# „Du“ bekommt die Wunschfarbe aus „Mein Walross“, die Bots die nächsten.
+		var mine := maxi(Network.color_wish(), 0)
+		var n := Network.PLAYER_COLORS.size()
 		Network.players = {
-			1: {"name": "Du", "color": 0},
-			2: {"name": "Bot Bernd", "color": 1},
-			3: {"name": "Bot Berta", "color": 2},
-			4: {"name": "Bot Bruno", "color": 3},
+			1: {"name": "Du", "color": mine},
+			2: {"name": "Bot Bernd", "color": (mine + 1) % n},
+			3: {"name": "Bot Berta", "color": (mine + 2) % n},
+			4: {"name": "Bot Bruno", "color": (mine + 3) % n},
 		}
 		_start_round()
 	if args.has("quit"):

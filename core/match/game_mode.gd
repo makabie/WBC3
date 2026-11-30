@@ -16,6 +16,15 @@ extends Node2D
 ##   Sieger melden:      round_finished.emit(sieger_id)
 ##   Punkte liefern:     points_awarded.emit(peer_id, punkte, grund)
 ##
+## Aussehen: Das Walross gehört dem Spieler, nicht dem Modus. Jeder gestaltet
+## es einmal unter „Mein Walross“ (Hauptmenü oder Lobby); es ist pro PC
+## gespeichert und gilt in jedem Modus.
+##   - Wer WalrusHerd benutzt, bekommt Skin, Farbe und Stimme automatisch.
+##   - Wer selbst zeichnet, nimmt WalrusPainter mit Extras.get_look(id) und
+##     Network.player_color(id), für Schreie Extras.play_voice(), für Namen
+##     Extras.full_name().
+##   - Modi speichern nie ein eigenes Aussehen.
+##
 ## Wichtig: Die Szene wird auf ALLEN PCs geladen. Spiellogik läuft aber nur
 ## auf dem Host (die Funktionen mit „Host:“). Clients zeigen nur an, was der
 ## Host schickt (z. B. über die WalrusHerd oder eigene RPCs).
