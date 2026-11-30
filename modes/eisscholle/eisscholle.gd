@@ -5,6 +5,9 @@ extends GameMode
 ##   0 s   Walrosse stehen im Kreis am Rand, Countdown, los
 ##  30 s   Die Scholle bricht stückweise vom Rand ab (Risse vorher sichtbar)
 ##  90 s   Sudden Death: nur noch der Kern, das Eis wird rutschiger
+## Ansager-Rufe (callout): Doppel-Platsch (zwei Stürze binnen
+## DOUBLE_SPLASH_WINDOW), Schollenbruch (erster Riss der Runde), Letztes
+## Walross (Runde endet mit einem Überlebenden), Sudden Death.
 ## Ausgeschiedene fliegen als Geister-Möwe herum und werfen Fische.
 ##
 ## Punkte: Rundensieg + je ein Punkt für jedes Walross, das man zuletzt
@@ -18,6 +21,8 @@ const GULL_MARGIN := 140.0
 const FISH_FALL_TIME := 0.5
 const FISH_RADIUS := 18.0
 const FISH_SLIP_TIME := 1.3
+## Zwei Stürze innerhalb dieser Zeit (s) = „Doppel-Platsch!“
+const DOUBLE_SPLASH_WINDOW := 1.0
 ## So oft pro Sekunde gehen Zeit und Möwen an die Clients
 const STATE_SEND_INTERVAL := 0.05
 
@@ -38,6 +43,10 @@ var _send_timer := 0.0
 var _round_token := 0
 ## Peer-IDs, die das Spiel verlassen haben (bekommen keine Möwe)
 var _gone: Dictionary = {}
+## Ansager: Zeitpunkt (elapsed) des letzten Sturzes, -1 = keiner offen
+var _last_fall_time := -1.0
+## Ansager: „Schollenbruch“ schon gerufen in dieser Runde?
+var _break_called := false
 
 @onready var floe: IceFloe = $Scholle
 @onready var camera: Camera2D = $Kamera
@@ -77,6 +86,8 @@ func prepare_round(_round_number: int) -> void:
 	_running = false
 	_finishing = false
 	_sudden_death = false
+	_last_fall_time = -1.0
+	_break_called = false
 	elapsed = 0.0
 	_reset_round.rpc()
 	# Walrosse gleichmäßig im Kreis am Rand aufstellen
@@ -154,7 +165,7 @@ func _update_shrinking() -> void:
 		# Sudden Death: alles außer dem Kern reißt auf einmal, Eis wird glatter
 		_sudden_death = true
 		_set_sudden_death.rpc()
-		announcement.emit("SUDDEN DEATH!", 2.0)
+		callout.emit("sudden_death")
 		herd.set_friction_factor(get_setting("reibung_sudden_death", 0.4))
 		_crack_and_break(floe.intact_segments(), warning)
 		return
@@ -163,6 +174,9 @@ func _update_shrinking() -> void:
 	_next_break = elapsed + float(get_setting("abbruch_intervall", 1.5))
 	var candidates := floe.outermost_intact_segments()
 	if not candidates.is_empty():
+		if not _break_called:
+			_break_called = true
+			callout.emit("schollenbruch")
 		_crack_and_break([candidates.pick_random()], warning)
 
 
@@ -199,6 +213,13 @@ func _walrus_fell(w: Walrus) -> void:
 	# Ausgeschieden → Geister-Möwe
 	if not _gone.has(w.peer_id):
 		gulls[w.peer_id] = {"pos": w.position, "cooldown": 2.0}
+	# Zweiter Sturz kurz nach dem ersten → Doppel-Platsch. Danach zurücksetzen,
+	# damit ein dritter Sturz nicht noch einmal ruft.
+	if _last_fall_time >= 0.0 and elapsed - _last_fall_time <= DOUBLE_SPLASH_WINDOW:
+		callout.emit("doppel_platsch")
+		_last_fall_time = -1.0
+	else:
+		_last_fall_time = elapsed
 	_check_round_over()
 
 
@@ -210,6 +231,8 @@ func _check_round_over() -> void:
 		return
 	_finishing = true
 	var winner: int = alive[0] if alive.size() == 1 else 0
+	if winner != 0:
+		callout.emit("letztes_walross")
 	# Kurze Zeitlupe des letzten Platschers
 	_set_slowmo.rpc(true)
 	await get_tree().create_timer(get_setting("zeitlupe_dauer", 1.5), true, false, true).timeout
