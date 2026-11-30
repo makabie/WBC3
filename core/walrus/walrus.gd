@@ -370,5 +370,6 @@ func _on_alive_changed() -> void:
 	_name_label.visible = alive
 	if not alive:
 		Sfx.play("platsch")
+		Extras.play_voice(peer_id, "platsch_schrei")
 		if herd:
 			herd.spawn_splash(position)

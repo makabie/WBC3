@@ -2,7 +2,9 @@ extends Node
 ## Mikrofon-Modul (Autoload „Mic“).
 ##
 ## Misst lokal die Lautstärke (RMS in dB) und erkennt Schreie. Übers Netz
-## geht NUR das Ergebnis („Stufe 2, -8 dB“), nie der Ton selbst.
+## geht dabei nur das Ergebnis („Stufe 2, -8 dB“): Live-Ton verlässt den PC
+## nie, nur bewusst aufgenommene Sounds (Seite „Mein Walross“, Reiter
+## „Stimme“) gehen an die Mitspieler.
 ##
 ## Ablauf:
 ##   1. Brüll-Test in der Lobby: einmal normal sprechen, einmal laut brüllen.
@@ -12,6 +14,8 @@ extends Node
 ##      dem lautesten Moment.
 ##   3. Optional „Push-to-Roar“: Nur wenn E gehalten wird, zählt das Mikro.
 ##      Dann brüllt der Sitznachbar nicht aus Versehen für dich mit.
+##   4. Eigene Sounds aufnehmen: begin_recording() … end_recording() liefert
+##      die Samples (höchstens 3 s). Währenddessen ruht die Schrei-Erkennung.
 ##
 ## Technik: Das Mikro läuft in einen eigenen Audio-Bus „Mikrofon“. Dort
 ## greift AudioEffectCapture die Samples ab; danach wird der Bus stumm
@@ -19,6 +23,8 @@ extends Node
 
 ## Ein Schrei wurde erkannt (lokal).
 signal cry_detected(level: int, peak_db: float)
+## Die Aufnahme hat die Höchstdauer erreicht (danach wird nichts mehr angehängt).
+signal recording_limit_reached
 
 enum Source { KEY, MIC, BOTH }
 
@@ -31,6 +37,10 @@ const MAX_SCREAM_TIME := 0.7
 ## Mindestabstand zwischen „normal sprechen“ und „brüllen“ beim Brüll-Test
 const MIN_CALIBRATION_GAP := 8.0
 const SOURCE_NAMES := ["Taste E", "Mikrofon", "Mikrofon + Taste E"]
+## Höchstdauer einer Aufnahme in Sekunden
+const MAX_RECORDING_TIME := 3.0
+## Puffer des Abgreifers (Vorgabe 0,1 s) – damit ein Ruckler keine Lücke reißt
+const CAPTURE_BUFFER := 0.5
 
 ## Womit wird der Battle Cry ausgelöst?
 var source: int = Source.KEY
@@ -53,6 +63,11 @@ var _peak_db := SILENCE_DB
 var _locked := false
 var _measuring := false
 var _measurements := PackedFloat32Array()
+var _recording := false
+var _samples := PackedFloat32Array()
+var _recording_limit := 0
+## War das Mikro vor der Aufnahme aus? Dann danach wieder ausschalten.
+var _stop_after_recording := false
 
 
 func _ready() -> void:
@@ -125,6 +140,7 @@ func start() -> void:
 		AudioServer.add_bus(bus)
 		AudioServer.set_bus_name(bus, BUS_NAME)
 		_capture = AudioEffectCapture.new()
+		_capture.buffer_length = CAPTURE_BUFFER
 		AudioServer.add_bus_effect(bus, _capture, 0)
 		# Nach dem Abgreifen stumm schalten, damit man sich nicht selbst hört
 		var silence := AudioEffectAmplify.new()
@@ -141,6 +157,7 @@ func start() -> void:
 
 func stop() -> void:
 	if _player:
+		_player.stop()
 		_player.queue_free()
 		_player = null
 	current_db = SILENCE_DB
@@ -160,15 +177,27 @@ func _process(delta: float) -> void:
 	var frames := _capture.get_frames_available()
 	if frames <= 0:
 		return
-	var buffer := _capture.get_buffer(frames)
+	_handle_buffer(_capture.get_buffer(frames), delta)
+
+
+## Verarbeitet abgegriffene Samples: Pegel, ggf. Aufnahme, Messung oder Erkennung.
+func _handle_buffer(buffer: PackedVector2Array, delta: float) -> void:
+	if buffer.is_empty():
+		return
 	var sum := 0.0
 	for frame in buffer:
 		sum += (frame.x * frame.x + frame.y * frame.y) * 0.5
+	if _recording and _samples.size() < _recording_limit:
+		for frame in buffer:
+			_samples.append((frame.x + frame.y) * 0.5)
+		if _samples.size() >= _recording_limit:
+			_samples.resize(_recording_limit)
+			recording_limit_reached.emit()
 	var rms := sqrt(sum / buffer.size())
 	current_db = maxf(linear_to_db(rms), SILENCE_DB) if rms > 0.0 else SILENCE_DB
 	if _measuring:
 		_measurements.append(current_db)
-	elif uses_mic() and calibrated:
+	elif uses_mic() and calibrated and not _recording:
 		_detect(delta)
 
 
@@ -217,8 +246,10 @@ func level_for(db: float) -> int:
 # Brüll-Test (Kalibrierung)
 # ---------------------------------------------------------------------------
 
-## Messung starten (z. B. „Sprich jetzt normal“).
+## Messung starten (z. B. „Sprich jetzt normal“). Eine laufende Aufnahme
+## wird abgebrochen (Messung und Aufnahme schließen sich aus).
 func begin_measurement() -> void:
+	cancel_recording()
 	start()
 	_measurements.clear()
 	_measuring = true
@@ -258,3 +289,61 @@ func _percentile(values: PackedFloat32Array, p: float) -> float:
 	var sorted := values.duplicate()
 	sorted.sort()
 	return sorted[clampi(int(p * (sorted.size() - 1)), 0, sorted.size() - 1)]
+
+
+# ---------------------------------------------------------------------------
+# Eigene Sounds aufnehmen
+# ---------------------------------------------------------------------------
+
+## Aufnahme starten. Klappt auch bei Quelle „Taste E“: Das Mikro geht nur für
+## die Aufnahme an. Gibt false zurück, wenn gerade gemessen wird.
+func begin_recording() -> bool:
+	if _measuring:
+		return false
+	if not _recording:
+		_stop_after_recording = not is_running()
+	start()
+	if _capture:
+		_capture.clear_buffer()
+	_samples.clear()
+	_recording_limit = int(MAX_RECORDING_TIME * get_recording_rate())
+	_recording = true
+	_reset_detection()
+	return true
+
+
+## Aufnahme beenden; gibt die Samples (mono, Rate get_recording_rate()) zurück.
+func end_recording() -> PackedFloat32Array:
+	var result := _samples.duplicate()
+	cancel_recording()
+	return result
+
+
+## Aufnahme verwerfen (z. B. Seite verlassen oder Match gestartet).
+func cancel_recording() -> void:
+	if not _recording:
+		return
+	_recording = false
+	_samples.clear()
+	_reset_detection()
+	# Erst wieder leise werden – das Ende der Aufnahme ist kein Schrei.
+	_locked = true
+	if _stop_after_recording and not uses_mic():
+		stop()
+	_stop_after_recording = false
+
+
+func is_recording() -> bool:
+	return _recording
+
+
+## Abtastrate der Aufnahme (die Mix-Rate des Audio-Servers).
+func get_recording_rate() -> float:
+	return AudioServer.get_mix_rate()
+
+
+## Erkennung zurücksetzen, damit eine Aufnahme keinen halben Schrei auslöst.
+func _reset_detection() -> void:
+	_above_time = 0.0
+	_peak_db = SILENCE_DB
+	scream_progress = 0.0

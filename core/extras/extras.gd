@@ -1,15 +1,18 @@
 extends Node
-## Extras pro Spieler (Autoload „Extras“): Skin – später auch Stimme und Foto.
+## Extras pro Spieler (Autoload „Extras“): Skin und eigene Brüll-Sounds – später
+## auch das Foto.
 ##
-## - Lädt die eigenen Extras von der Platte (Skin: Einstellungen, Abschnitt „skin“).
+## - Lädt die eigenen Extras von der Platte (Skin: Einstellungen, Abschnitt
+##   „skin“; Sounds: <Einstellungs-Verzeichnis>/extras/<name>.pcm).
 ## - Verteilt sie in der Lobby über den Host an alle Mitspieler: in Teilen zu
 ##   höchstens 16 KB, mit Quittung. Pro Empfänger sind höchstens 4 Teile
 ##   unquittiert unterwegs (im Match nur 1 Teil, höchstens alle 0,1 s) – so
 ##   bleibt die Leitung frei für Startsignal und Spielzustand.
 ## - Prüft alles, was ankommt (Host und Client): nur bekannte Schlüssel,
 ##   Größenlimit, lückenlose Teile, Format-Prüfung des Typs.
-## - Liefert dem Spiel zu einer Peer-ID das Aussehen (get_look) und den Namen
-##   samt Titel (full_name). Fehlt etwas, gilt der Standard.
+## - Liefert dem Spiel zu einer Peer-ID das Aussehen (get_look), den Namen
+##   samt Titel (full_name) und die Stimme (play_voice). Fehlt etwas, gilt der
+##   Standard.
 ##
 ## Fremde Extras liegen nur im Arbeitsspeicher und verschwinden mit der Sitzung.
 ##
@@ -33,8 +36,19 @@ const WINDOW_LOBBY := 4
 const MATCH_INTERVAL := 0.1
 ## Eigene Änderungen werden so lange nach der letzten Eingabe verschickt.
 const SEND_DELAY := 0.5
+## Eigene Sounds: Schlüssel (= Name des Standard-Sounds) in Anzeige-Reihenfolge.
+const VOICE_KEYS: Array[String] = ["schrei_1", "schrei_2", "schrei_3", "platsch_schrei"]
+const VOICE_NAMES: Array[String] = ["Grunzen", "Brüllen", "Urschrei", "Platsch-Schrei"]
 ## Bekannte Schlüssel → Obergrenze in Byte.
-const LIMITS := {"skin": 1024}
+const LIMITS := {
+	"skin": 1024,
+	"schrei_1": VoiceClip.MAX_BYTES,
+	"schrei_2": VoiceClip.MAX_BYTES,
+	"schrei_3": VoiceClip.MAX_BYTES,
+	"platsch_schrei": VoiceClip.MAX_BYTES,
+}
+## Unterordner (im Einstellungs-Verzeichnis) für eigene Sounds
+const EXTRAS_DIR := "extras/"
 
 ## Test-Hilfe: statt RPCs wird diese Funktion aufgerufen:
 ## send_hook.call(art, empfänger, argumente: Array) mit art = "chunk", "ack" oder "hello".
@@ -47,6 +61,8 @@ var _own_look: WalrusLook = null
 var _foreign: Dictionary = {}
 ## Peer-ID → WalrusLook (Zwischenspeicher)
 var _looks: Dictionary = {}
+## "peer/key" (eigene: nur "key") → AudioStreamWAV oder null (Zwischenspeicher)
+var _voices: Dictionary = {}
 ## Empfänger → Array von Aufträgen {owner, key, data, offset}
 var _queues: Dictionary = {}
 ## Empfänger → unquittierte Teile
@@ -116,6 +132,39 @@ func get_own(key: String) -> PackedByteArray:
 	return _own.get(key, PackedByteArray())
 
 
+## Eigener Sound eines Spielers als Stream (null = keiner, Standard gilt).
+func get_voice(peer_id: int, key: String) -> AudioStreamWAV:
+	if not key in VOICE_KEYS:
+		return null
+	# Die eigene ID hat einen eigenen Zwischenspeicher (offline ist sie 1 –
+	# wie die des Hosts, sobald man beitritt).
+	var slot := key if peer_id == _my_id() else "%d/%s" % [peer_id, key]
+	if not _voices.has(slot):
+		_voices[slot] = VoiceClip.to_stream(get_data(peer_id, key))
+	return _voices[slot]
+
+
+## Spielt die Stimme eines Spielers: seine Aufnahme, sonst den Standard-Sound
+## gleichen Namens (für „platsch_schrei“ gibt es keinen – dann passiert nichts).
+## Gibt true zurück, wenn die eigene Aufnahme lief.
+func play_voice(peer_id: int, key: String, volume_db: float = 0.0) -> bool:
+	var stream := get_voice(peer_id, key)
+	if stream:
+		Sfx.play_stream(stream, volume_db)
+		return true
+	Sfx.play(key, volume_db)
+	return false
+
+
+## Welche eigenen Sounds fehlen noch?
+func missing_voices() -> Array[String]:
+	var result: Array[String] = []
+	for key in VOICE_KEYS:
+		if not _own.has(key):
+			result.append(key)
+	return result
+
+
 ## Eigenes Element setzen: prüfen, speichern, nach `send_delay` Sekunden an
 ## die Mitspieler schicken. Gibt false zurück, wenn die Daten ungültig sind.
 func set_own(key: String, bytes: PackedByteArray, send_delay: float = 0.0) -> bool:
@@ -155,6 +204,8 @@ func pending_peers() -> Array[int]:
 func is_valid(key: String, bytes: PackedByteArray) -> bool:
 	if not LIMITS.has(key) or bytes.is_empty() or bytes.size() > LIMITS[key]:
 		return false
+	if key in VOICE_KEYS:
+		return VoiceClip.is_valid(bytes)
 	match key:
 		"skin":
 			return WalrusLook.parse_skin(bytes) is Dictionary
@@ -177,9 +228,33 @@ func load_own() -> void:
 	})
 	if not skin.is_default():
 		_own["skin"] = skin.to_bytes()
+	_voices.clear()
+	for key in VOICE_KEYS:
+		var bytes := FileAccess.get_file_as_bytes(_voice_path(key))
+		if is_valid(key, bytes):
+			_own[key] = bytes
+
+
+## Speicherort eines eigenen Sounds.
+func _voice_path(key: String) -> String:
+	return Settings.base_dir + EXTRAS_DIR + key + ".pcm"
 
 
 func _save_own(key: String, bytes: PackedByteArray) -> void:
+	if key in VOICE_KEYS:
+		# Erst in eine Nebendatei schreiben, dann umbenennen – ein Abbruch
+		# mitten im Schreiben hinterlässt so keine halbe Aufnahme.
+		var path := _voice_path(key)
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+		if file == null:
+			push_warning("Sound „%s“ konnte nicht gespeichert werden." % key)
+			return
+		file.store_buffer(bytes)
+		file.close()
+		if DirAccess.rename_absolute(path + ".tmp", path) != OK:
+			push_warning("Sound „%s“ konnte nicht gespeichert werden." % key)
+		return
 	match key:
 		"skin":
 			var look := WalrusLook.from_bytes(bytes)
@@ -188,6 +263,10 @@ func _save_own(key: String, bytes: PackedByteArray) -> void:
 
 
 func _delete_own(key: String) -> void:
+	if key in VOICE_KEYS:
+		if FileAccess.file_exists(_voice_path(key)):
+			DirAccess.remove_absolute(_voice_path(key))
+		return
 	match key:
 		"skin":
 			Settings.set_values("skin", {"hut": "", "brille": "", "schnurrbart": "", "titel": ""})
@@ -206,11 +285,19 @@ func fill_for_test() -> void:
 	skin["fuellung"] = "x".repeat(LIMITS["skin"] - base_size - 14)
 	_own["skin"] = JSON.stringify(skin).to_utf8_buffer()
 	assert(_own["skin"].size() == LIMITS["skin"])
+	for i in VOICE_KEYS.size():
+		var clip := PackedFloat32Array()
+		clip.resize(VoiceClip.MAX_BYTES / 2)
+		for j in clip.size():
+			clip[j] = 0.5 * sin(TAU * (150.0 + 50.0 * i) * j / VoiceClip.RATE)
+		_own[VOICE_KEYS[i]] = VoiceClip.to_bytes(clip)
 	_own_look = null
+	_voices.clear()
 
 
 func _own_changed(key: String, send_delay: float) -> void:
 	_own_look = null
+	_voices.erase(key)
 	changed.emit(_my_id(), key)
 	if send_delay <= 0.0:
 		_publish_at.erase(key)
@@ -348,6 +435,7 @@ func _store_foreign(owner_id: int, key: String, bytes: PackedByteArray, as_serve
 		_foreign[owner_id] = {}
 	_foreign[owner_id][key] = bytes
 	_looks.erase(owner_id)
+	_voices.erase("%d/%s" % [owner_id, key])
 	changed.emit(owner_id, key)
 	if as_server:
 		_relay(owner_id, key, bytes)
@@ -358,6 +446,7 @@ func _remove_foreign(owner_id: int, key: String, as_server: bool) -> void:
 		if _foreign[owner_id].is_empty():
 			_foreign.erase(owner_id)
 		_looks.erase(owner_id)
+		_voices.erase("%d/%s" % [owner_id, key])
 		changed.emit(owner_id, key)
 	if as_server:
 		_relay(owner_id, key, PackedByteArray())
@@ -413,6 +502,7 @@ func _prune_departed() -> void:
 			_foreign.erase(owner_id)
 			_looks.erase(owner_id)
 			for key: String in keys:
+				_voices.erase("%d/%s" % [owner_id, key])
 				changed.emit(owner_id, key)
 
 
@@ -427,6 +517,7 @@ func reset_session() -> void:
 	var removed: Array = _foreign.keys()
 	_foreign.clear()
 	_looks.clear()
+	_voices.clear()
 	_queues.clear()
 	_inflight.clear()
 	_last_send.clear()

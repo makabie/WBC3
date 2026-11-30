@@ -4,7 +4,7 @@ extends Control
 ## Drei „Seiten“ in einer Szene:
 ## - StartSeite: Name eingeben, hosten, Spiel suchen oder per IP beitreten
 ## - LobbySeite: Spielerliste, Modus-Auswahl, Start (nur Host)
-## - WalrossSeite: „Mein Walross“ gestalten (Skin), mit Vorschau
+## - WalrossSeite: „Mein Walross“ gestalten (Skin, Stimme), mit Vorschau
 ##
 ## Test-Argumente (siehe core/dev_args.gd):
 ##   --name=Horst  --host  --join=IP  --autostart=3  --autostart-delay=SEK  --quit=SEKUNDEN
@@ -21,6 +21,7 @@ var _autostart_delay := 0.0
 ## Test-Argumente nur beim ersten Öffnen des Menüs auswerten
 ## (nicht nochmal, wenn man nach einem Match zurückkommt).
 static var _dev_args_done := false
+var _walrus_page: WalrusPage
 
 
 func _ready() -> void:
@@ -49,10 +50,12 @@ func _ready() -> void:
 	%NameEingabe.text = Settings.get_value("spieler", "name", "")
 	%IpEingabe.text = Settings.get_value("spieler", "letzte_ip", "")
 
-	%MikrofonBereich.add_child(MicPanel.new())
-	var walrus_page := WalrusPage.new()
-	walrus_page.done.connect(_show_lobby)
-	%WalrossSeite.add_child(walrus_page)
+	var mic_panel := MicPanel.new()
+	mic_panel.calibration_succeeded.connect(_on_calibration_succeeded)
+	%MikrofonBereich.add_child(mic_panel)
+	_walrus_page = WalrusPage.new()
+	_walrus_page.done.connect(_show_lobby)
+	%WalrossSeite.add_child(_walrus_page)
 
 	for mode_id in ModeRegistry.get_mode_ids():
 		%ModusAuswahl.add_item(ModeRegistry.get_mode_name(mode_id))
@@ -98,6 +101,15 @@ func _show_walrus_page() -> void:
 	%LobbySeite.visible = false
 	%WalrossSeite.visible = true
 	_set_status("")
+
+
+## Nach gelungenem Brüll-Test: Fehlen noch eigene Sounds, gleich den Reiter
+## „Stimme“ öffnen.
+func _on_calibration_succeeded() -> void:
+	if %LobbySeite.visible and not Extras.missing_voices().is_empty():
+		_show_walrus_page()
+		_walrus_page.show_voice_tab()
+		_walrus_page.voice_tab.show_info("Brüll-Test geschafft! Jetzt noch deine eigenen Schreie aufnehmen.")
 
 
 # ---------------------------------------------------------------------------
