@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan #14 – Mein Walross aus dem Hauptmenü</title>
+<style>
+:root { color-scheme: light dark; --bg:#f7f9fb; --card:#ffffff; --fg:#1c2733; --muted:#566575; --line:#d5dde5; --accent:#0b63a5; --soft:#e6f1fa; --code:#eef2f6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#10161d; --card:#18212b; --fg:#e4ebf2; --muted:#9fb0c0; --line:#324050; --accent:#6db8f2; --soft:#17324a; --code:#0c1218; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui, "Segoe UI", sans-serif; overflow-wrap:break-word; }
+main { max-width:880px; margin:0 auto; padding:24px 16px 80px; }
+header, section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:28px clamp(16px,4vw,40px); margin:0 0 28px; }
+h1 { font-size:clamp(1.6rem,5vw,2.3rem); line-height:1.2; margin:0 0 12px; }
+h2 { font-size:1.45rem; margin:0 0 14px; color:var(--accent); }
+h3 { font-size:1.12rem; margin:30px 0 8px; }
+p, ul, ol { margin:0 0 14px; }
+li { margin-bottom:7px; }
+.lead { font-size:1.15rem; color:var(--muted); margin:0; }
+code { font:0.88em/1.5 ui-monospace, Consolas, monospace; background:var(--code); padding:1px 5px; border-radius:4px; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; margin:0 0 16px; }
+pre code { padding:0; background:none; font-size:0.82rem; }
+.scroll { overflow-x:auto; margin-bottom:14px; }
+table { border-collapse:collapse; width:100%; min-width:520px; font-size:0.95rem; }
+th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); }
+.note { background:var(--soft); border-left:4px solid var(--accent); padding:12px 16px; border-radius:6px; margin:0 0 16px; }
+svg { display:block; width:100%; min-width:620px; height:auto; margin:8px 0; }
+svg text { fill:var(--fg); font:15px system-ui, "Segoe UI", sans-serif; }
+svg .t { font-weight:600; }
+svg .s { font-size:13px; fill:var(--muted); }
+svg .b { fill:var(--soft); stroke:var(--accent); stroke-width:1.5; }
+svg .n { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+svg .l { stroke:var(--accent); stroke-width:2; fill:none; }
+svg .h { fill:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+<h1>Mein Walross schon im Hauptmenü gestalten</h1>
+<p class="lead">Jeder Spieler kann sein Walross direkt nach dem Spielstart gestalten, ohne Lobby. Das Ergebnis bleibt auf seinem PC und gilt in jedem Spielmodus, auch in künftigen.</p>
+</header>
+
+<section id="problem">
+<h2>Problem</h2>
+<ul>
+<li><strong>Nur über die Lobby erreichbar.</strong> Der Knopf „Mein Walross gestalten …“ (<code>%WalrossKnopf</code>) liegt in der <code>LobbySeite</code>. Wer vor der Party in Ruhe basteln will, muss dafür ein Spiel hosten.</li>
+<li><strong>Die Seite rechnet fest mit einer Lobby.</strong> „Fertig“ führt immer zu <code>_show_lobby()</code>; <code>_update_lobby()</code> läuft auch dann, wenn nur die Walross-Seite sichtbar ist.</li>
+<li><strong>Farben veralten nach dem Verlassen.</strong> <code>SkinTab</code> aktualisiert seine Farbknöpfe nur bei <code>players_changed</code>. <code>Network.leave()</code> leert die Spielerliste, sendet dieses Signal aber nicht. Vom Startmenü aus wären alte Farben weiter gesperrt.</li>
+<li><strong>„Gilt überall“ ist nirgends festgehalten.</strong> Gespeichert wird bereits modusunabhängig, aber weder die Modus-Schnittstelle noch ein Test sichert das. Der Übungsplatz ignoriert die Wunschfarbe: „Du“ hat fest Farbe 0.</li>
+</ul>
+<p class="note">Die gute Nachricht: Speichern muss nicht neu gebaut werden. <code>Extras</code> und <code>Settings</code> legen Skin, Farbe und Stimme heute schon pro PC ab und lesen sie auch offline.</p>
+</section>
+
+<section id="ansatz">
+<h2>Lösung</h2>
+<p>Das Hauptmenü bekommt einen zweiten Einstieg zur <strong>vorhandenen</strong> Seite „Mein Walross“. Die Seite selbst bleibt dieselbe; „Fertig“ führt in die Lobby, wenn man verbunden ist, sonst ins Hauptmenü. Es gibt weiterhin genau ein Walross pro PC, keine Varianten je Modus.</p>
+<div class="scroll">
+<svg viewBox="0 0 800 345" role="img" aria-label="Hauptmenü und Lobby öffnen dieselbe Seite. Sie speichert auf dem PC, Extras und Network verteilen in der Lobby, alle Spielmodi lesen daraus.">
+<defs><marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="h" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="b" x="10" y="20" width="180" height="66" rx="10"/><text class="t" x="26" y="48">Hauptmenü</text><text class="s" x="26" y="70">neuer Knopf (offline)</text>
+<rect class="n" x="10" y="120" width="180" height="66" rx="10"/><text class="t" x="26" y="148">Lobby</text><text class="s" x="26" y="170">Knopf wie bisher</text>
+<rect class="b" x="290" y="60" width="200" height="86" rx="10"/><text class="t" x="306" y="90">Seite „Mein Walross“</text><text class="s" x="306" y="112">Skin, Farbe, Stimme</text><text class="s" x="306" y="132">eine Seite, zwei Eingänge</text>
+<path class="l" d="M190 53C240 53 240 90 288 90" marker-end="url(#p)"/>
+<path class="l" d="M190 153C240 153 240 116 288 116" marker-end="url(#p)"/>
+<rect class="n" x="590" y="60" width="200" height="86" rx="10"/><text class="t" x="606" y="90">Auf diesem PC</text><text class="s" x="606" y="112">einstellungen.cfg</text><text class="s" x="606" y="132">extras/*.pcm</text>
+<path class="l" d="M490 103H588" marker-end="url(#p)"/><text class="s" x="502" y="93">speichert</text>
+<rect class="n" x="290" y="230" width="200" height="90" rx="10"/><text class="t" x="306" y="260">Extras und Network</text><text class="s" x="306" y="282">beim Beitreten: Host prüft</text><text class="s" x="306" y="302">und verteilt an alle</text>
+<path class="l" d="M690 146V275H492" marker-end="url(#p)"/><text class="s" x="584" y="265">lädt beim Start</text>
+<path class="l" d="M290 275H192" marker-end="url(#p)"/><text class="s" x="226" y="265">liest</text>
+<rect class="b" x="10" y="230" width="180" height="90" rx="10"/><text class="t" x="26" y="260">Jeder Spielmodus</text><text class="s" x="26" y="282">heute: Eisscholle</text><text class="s" x="26" y="302">morgen: beliebig</text>
+</svg>
+</div>
+<ul>
+<li><strong>Offline wird gewünscht, online entschieden:</strong> Hut, Brille, Schnurrbart, Titel und Aufnahmen gelten sofort. Die Farbe bleibt ein Wunsch, denn jede Farbe gibt es pro Lobby nur einmal. <code>host_game()</code> und <code>_register()</code> übernehmen ihn schon heute, wenn er frei ist.</li>
+<li><strong>„Auf dem Rechner“</strong> heißt wie bisher: im Benutzerverzeichnis (<code>user://</code>) des angemeldeten Nutzers, mit <code>--profil</code> im jeweiligen Profil.</li>
+<li><strong>Nicht dabei:</strong> Der Brüll-Test bleibt in der Lobby; er stellt das Mikrofon ein, nicht das Walross. Netzprotokoll, <code>PROTOCOL_VERSION</code> und Dateiformate bleiben unverändert.</li>
+</ul>
+</section>
+
+<section id="aenderungen">
+<h2>Änderungen je Bereich</h2>
+
+<h3>Hauptmenü: <code>ui/main_menu.tscn</code>, <code>ui/main_menu.gd</code></h3>
+<p>Neuer Knopf <code>%WalrossStartKnopf</code> „Mein Walross gestalten …“ in der <code>StartSeite</code>, direkt unter der Namenszeile und vor „Spiel hosten“. Der Lobby-Knopf bleibt.</p>
+<pre><code># heute
+_walrus_page.done.connect(_show_lobby)
+
+# neu
+%WalrossStartKnopf.pressed.connect(_show_walrus_page)
+_walrus_page.done.connect(_close_walrus_page)
+
+func _close_walrus_page() -&gt; void:
+	if Network.is_online():
+		_show_lobby()
+	else:
+		_show_start()</code></pre>
+<pre><code># _update_lobby(), heute
+if not (%LobbySeite.visible or %WalrossSeite.visible):
+	return
+
+# neu: offline gibt es keine Lobby zu aktualisieren
+if not Network.is_online() or not (%LobbySeite.visible or %WalrossSeite.visible):
+	return</code></pre>
+<ul>
+<li><strong>Während „Verbinde mit …“ ist der Start-Knopf gesperrt.</strong> Sonst risse <code>_on_joined()</code> den Spieler mitten aus der Seite, und ein Element könnte vor der Anmeldung beim Host ankommen: Der quittiert unbekannte Absender nicht, und das Sendefenster bliebe belegt.</li>
+<li>Sperren in <code>_join()</code>; freigeben in <code>_on_connection_failed()</code> und <code>_on_leave_pressed()</code>, also genau dort, wo <code>%HostKnopf</code> und <code>%IpKnopf</code> heute freigegeben werden. Die drei Knöpfe wandern dafür in eine Hilfsfunktion <code>_set_connecting(connecting: bool)</code>. <code>%BeitretenKnopf</code> bleibt, wie er ist.</li>
+<li>Die LAN-Suche läuft weiter, solange die Seite vom Hauptmenü aus offen ist. <code>_show_start()</code> startet sie beim Zurückkehren wie gewohnt neu.</li>
+<li>Kopfkommentar und der Kommentar von <code>_show_walrus_page()</code> nennen beide Eingänge.</li>
+</ul>
+
+<h3>Seite „Mein Walross“: <code>ui/walrus_page.gd</code>, <code>ui/skin_tab.gd</code></h3>
+<p><code>WalrusPage</code> bekommt nur einen korrigierten Kopfkommentar („Fertig“ führt dorthin zurück, wo man herkam). <code>SkinTab</code> muss offline richtig beschriftet sein und sich nach dem Sitzungsende erneuern:</p>
+<pre><code># _ready(): Label merken, damit es sich anpassen kann
+_color_label = _add_label(self, "")
+_color_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+...
+Network.players_changed.connect(_update_colors)
+Network.session_ended.connect(_update_colors)   # neu: leave() leert players ohne players_changed
+
+# _update_colors()
+_color_label.text = "Farbe (vergebene Farben sind gesperrt):" if Network.players.has(me) \
+	else "Wunschfarbe (du bekommst sie, wenn sie in der Lobby noch frei ist):"</code></pre>
+<p><code>session_ended</code> kommt am Ende von <code>leave()</code>, dann sind <code>players</code> und <code>in_game</code> schon zurückgesetzt. <code>VoiceTab</code> und <code>WalrusPreview</code> brauchen keine Änderung: Sie arbeiten über die eigene ID und <code>Mic</code>, beides geht offline.</p>
+
+<h3>Farbwunsch absichern: <code>core/network.gd</code></h3>
+<p>Offline zeichnet die Vorschau die Wunschfarbe per Index. Ein von Hand verstellter Wert (etwa 99) würde dort aus dem Array laufen. Bisher verdeckte das die Farbe, die der Host in der Lobby vergibt.</p>
+<pre><code># heute
+return wish if wish is int else -1
+# neu
+return wish if wish is int and wish &gt;= 0 and wish &lt; PLAYER_COLORS.size() else -1</code></pre>
+
+<h3>Alle Spielmodi: <code>core/match/game_mode.gd</code>, <code>core/walrus/sandbox.gd</code></h3>
+<ul>
+<li><strong>Vertrag im Kopfkommentar von <code>GameMode</code>:</strong> Das Aussehen gehört dem Spieler, nicht dem Modus. Wer <code>WalrusHerd</code> benutzt, bekommt Skin, Farbe und Stimme automatisch. Wer selbst zeichnet, nimmt <code>WalrusPainter</code> mit <code>Extras.get_look(id)</code> und <code>Network.player_color(id)</code>, für Schreie <code>Extras.play_voice()</code>, für Namen <code>Extras.full_name()</code>. Modi speichern nie ein eigenes Aussehen.</li>
+<li><strong>Übungsplatz:</strong> „Du“ bekommt die Wunschfarbe, die drei Bots die nächsten Farben. Hut und Stimme wirken dort schon.</li>
+</ul>
+<pre><code># sandbox.gd, heute                   # neu
+1: {"name": "Du", "color": 0},        var mine := maxi(Network.color_wish(), 0)
+2: {"name": "Bot Bernd", "color": 1}, 1: {"name": "Du", "color": mine},
+...                                   2: {"name": "Bot Bernd", "color": (mine + 1) % n},
+                                      ...   # n = Network.PLAYER_COLORS.size()</code></pre>
+
+<h3>Doku: <code>README.md</code></h3>
+<p>Abschnitt 3: Gestalten geht im Hauptmenü und in der Lobby; Wunschfarbe erklären; „Fertig“ führt dorthin zurück. Abschnitt 5: Aufnehmen geht auch ohne Lobby. Abschnitt 7: neuer Testbefehl. Abschnitt 10: einmal gestaltet, gilt in allen Modi. Abschnitt 12: der Vertrag für neue Modi.</p>
+</section>
+
+<section id="entscheidungen">
+<h2>Offene Entscheidungen</h2>
+<p>Keine. Das Issue gibt vor: Einstieg im Hauptmenü, gespeichert pro PC, gültig für alle Modi. Dass der Lobby-Knopf bleibt und Farben in einer Lobby einmalig sind, folgt dem heutigen Stand.</p>
+</section>
+
+<section id="risiken">
+<h2>Risiken</h2>
+<div class="scroll"><table>
+<tr><th>Risiko</th><th>Umgang</th></tr>
+<tr><td>Änderung geht verloren, wenn man sofort danach hostet oder beitritt (0,5 s Sendeverzögerung)</td><td>Gespeichert wird sofort. <code>reset_session()</code> verwirft nur den geplanten Versand; beim Beitreten schickt <code>_on_joined()</code> ohnehin alles, der Host über <code>_handle_hello()</code>. Wird mit einem Test abgesichert.</td></tr>
+<tr><td>Wunschfarbe ist in der Lobby schon vergeben</td><td>Wie heute: erste freie Farbe. Der Wunsch bleibt gespeichert und gilt beim nächsten Mal. Das Label sagt es vorher.</td></tr>
+<tr><td>Aufnahme läuft noch, wenn man die Seite verlässt</td><td><code>VoiceTab</code> bricht bei Unsichtbarkeit bereits ab; das gilt für beide Rückwege.</td></tr>
+<tr><td>Verbindung bricht ab, während die Seite aus der Lobby offen ist</td><td>Unverändert: <code>_on_disconnected()</code> zeigt das Hauptmenü mit Meldung. Die Änderungen sind gespeichert.</td></tr>
+<tr><td>Paket „Foto“ (Issue 11) wird parallel gebaut und ändert dieselben Dateien</td><td>Überschneidung ist klein (Kopfkommentare, ein paar Zeilen im Menü). Der Foto-Reiter sitzt auf derselben Seite und ist damit ohne Zutun auch im Hauptmenü verfügbar. Wer später mergt, behält beide Seiten.</td></tr>
+</table></div>
+</section>
+
+<section id="tests">
+<h2>Tests</h2>
+<div class="scroll"><table>
+<tr><th>Akzeptanzkriterium</th><th>Nachweis</th></tr>
+<tr><td>Seite öffnet aus dem Hauptmenü, „Fertig“ führt zurück</td><td>Neu <code>tests/test_menue.gd</code>: Start-Knopf drücken, Walross-Seite sichtbar; „Fertig“, Startseite sichtbar.</td></tr>
+<tr><td>Aus der Lobby geht es zurück in die Lobby</td><td><code>test_menue.gd</code> mit lokalem ENet-Server auf eigenem Port: Lobby-Knopf, „Fertig“, Lobby sichtbar.</td></tr>
+<tr><td>Während des Verbindens gesperrt</td><td><code>test_menue.gd</code>: <code>_set_connecting(true)</code> sperrt, <code>_on_connection_failed()</code> gibt frei.</td></tr>
+<tr><td>Farben stimmen offline und nach der Lobby</td><td><code>test_menue.gd</code>: nach <code>Network.leave()</code> ist keine Farbe gesperrt, markiert ist der Wunsch, das Label sagt „Wunschfarbe“.</td></tr>
+<tr><td>Offline gestaltet, nach Neustart noch da</td><td><code>test_extras.gd</code> (Speichern und Neustart) bleibt grün. Manuell: <code>--profil=horst</code>, Hut, Farbe und Aufnahme im Hauptmenü setzen, neu starten.</td></tr>
+<tr><td>Offline Gestaltetes kommt in der Lobby an</td><td><code>test_extras.gd</code>, neue Fälle: <code>set_own()</code> offline mit Verzögerung, <code>reset_session()</code>, dann <code>_on_joined()</code> beziehungsweise <code>_handle_hello()</code>: der neue Skin wird verschickt.</td></tr>
+<tr><td>Gilt unabhängig vom Modus</td><td><code>test_menue.gd</code>: Skin und Wunschfarbe setzen, Übungsplatz (ohne Spielmodus) laden; Walross 1 hat Farbe und <code>Extras.get_look(1)</code> den Hut. Manuell: Match „Eisscholle“ mit zwei Profilen.</td></tr>
+<tr><td>Ungültiger Farbwunsch schadet nicht</td><td><code>test_extras.gd</code>, Abschnitt Farben: gespeichert 99, −5 oder Text ergibt −1.</td></tr>
+</table></div>
+<p><code>test_menue.gd</code> folgt dem Muster von <code>test_extras.gd</code>: headless, einen Frame warten, <code>Settings</code> auf ein eigenes Verzeichnis umstellen, <code>Extras.load_own()</code>, Szenen erst zur Laufzeit mit <code>load()</code> laden und keine Klassen nennen, die Autoloads benutzen. Am Ende aufräumen: LAN-Suche stoppen, Netz schließen, Dateien löschen. Die übrigen Tests (<code>test_mikrofon.gd</code>, <code>test_walross_bild.gd</code>) bleiben grün.</p>
+<p><strong>Sichtprüfung:</strong> je ein Bildschirmfoto von Hauptmenü und offline geöffneter Walross-Seite bei 1280×720; nichts ragt aus dem Fenster.</p>
+</section>
+
+<section id="reihenfolge">
+<h2>Umsetzung</h2>
+<p>Alles passt in <strong>einen Pull Request</strong>.</p>
+<ol>
+<li><code>Network.color_wish()</code> absichern, Testfälle in <code>test_extras.gd</code>.</li>
+<li><code>SkinTab</code>: Label, <code>session_ended</code>, Autowrap.</li>
+<li><code>main_menu.tscn</code> und <code>main_menu.gd</code>: Knopf, Rückweg, <code>_set_connecting()</code>, Guard in <code>_update_lobby()</code>.</li>
+<li>Übungsplatz-Farbe und Vertrag in <code>game_mode.gd</code>.</li>
+<li><code>tests/test_menue.gd</code> samt von Godot erzeugter <code>.uid</code>-Datei; alle Tests laufen lassen.</li>
+<li>README (Abschnitte 3, 5, 7, 10, 12), Sichtprüfung.</li>
+</ol>
+</section>
+
+</main>
+</body>
+</html>
