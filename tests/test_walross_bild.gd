@@ -6,7 +6,8 @@ extends SceneTree
 ## Die alte Zeichnung (walrus_visual.gd vor den Extras) steht unten als
 ## Referenz. Beide werden für mehrere Posen gerendert und pixelweise
 ## verglichen. Zusätzlich landet ein Bild mit allem Zubehör unter
-## user://test_walross_zubehoer.png – zum Anschauen.
+## user://test_walross_zubehoer.png und eins mit Foto unter
+## user://test_walross_foto.png – zum Anschauen.
 
 const SIZE := Vector2i(160, 160)
 const COLOR := Color("4363d8")
@@ -41,8 +42,36 @@ func _initialize() -> void:
 	var dressed := await _render(dressed_node, [0.6, 1])
 	_check(_count_diff(plain, dressed) > 50, "Zubehör ist zu sehen")
 	dressed.save_png("user://test_walross_zubehoer.png")
+	await _test_photo(plain)
 	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
 	quit(1 if _fails > 0 else 0)
+
+
+## Foto als Gesicht: oben rot, unten blau – so sieht man, ob es aufrecht bleibt.
+func _test_photo(plain: Image) -> void:
+	var image := Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
+	image.fill_rect(Rect2i(0, 0, 256, 128), Color.RED)
+	image.fill_rect(Rect2i(0, 128, 256, 128), Color.BLUE)
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	var mid := Vector2(SIZE) / 2
+	for facing in [0.0, PI / 2, -2.5]:
+		var node := _painter_drawing()
+		node.look.photo = texture
+		var shot := await _render(node, [facing, 1])
+		var center := mid + Vector2(_painter.PHOTO_OFFSET, 0).rotated(facing)
+		var top := shot.get_pixelv(Vector2i(center + Vector2(0, -12)))
+		var bottom := shot.get_pixelv(Vector2i(center + Vector2(0, 12)))
+		_check(top.r > 0.8 and top.b < 0.3 and bottom.b > 0.8 and bottom.r < 0.3,
+			"Blickrichtung %.1f: Foto sitzt in Blickrichtung und bleibt aufrecht" % facing)
+		var ring := shot.get_pixelv(Vector2i(center + Vector2(0, -(_painter.PHOTO_RADIUS + 1))))
+		_check(absf(ring.r - COLOR.r) < 0.1 and absf(ring.g - COLOR.g) < 0.1 and absf(ring.b - COLOR.b) < 0.1,
+			"Blickrichtung %.1f: Ring in Spielerfarbe" % facing)
+		if facing == 0.0:
+			_check(_count_diff(plain, shot) > 500, "Foto ersetzt das gezeichnete Gesicht")
+			var tusk := shot.get_pixelv(Vector2i(mid + Vector2(_painter.PHOTO_OFFSET + _painter.PHOTO_RADIUS + 6, -4)))
+			_check(tusk.r > 0.9 and tusk.g > 0.9 and tusk.b > 0.8, "Stoßzähne ragen aus dem Fotorand")
+			shot.save_png("user://test_walross_foto.png")
 
 
 func _painter_drawing() -> PainterDrawing:

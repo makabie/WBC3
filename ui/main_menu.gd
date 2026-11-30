@@ -4,7 +4,7 @@ extends Control
 ## Drei „Seiten“ in einer Szene:
 ## - StartSeite: Name eingeben, hosten, Spiel suchen oder per IP beitreten
 ## - LobbySeite: Spielerliste, Modus-Auswahl, Start (nur Host)
-## - WalrossSeite: „Mein Walross“ gestalten (Skin, Stimme), mit Vorschau
+## - WalrossSeite: „Mein Walross“ gestalten (Skin, Stimme, Foto), mit Vorschau
 ##
 ## Test-Argumente (siehe core/dev_args.gd):
 ##   --name=Horst  --host  --join=IP  --autostart=3  --autostart-delay=SEK  --quit=SEKUNDEN
@@ -46,6 +46,7 @@ func _ready() -> void:
 	LanDiscovery.hosts_changed.connect(_update_game_list)
 	Extras.changed.connect(func(_id, _key): _update_lobby())
 	Extras.transfer_changed.connect(_update_lobby)
+	%SpielerListe.fixed_icon_size = Vector2i(FacePhoto.ICON_SIZE, FacePhoto.ICON_SIZE)
 
 	%NameEingabe.text = Settings.get_value("spieler", "name", "")
 	%IpEingabe.text = Settings.get_value("spieler", "letzte_ip", "")
@@ -214,7 +215,8 @@ func _update_lobby() -> void:
 			text += "  (Host)"
 		if peer_id == Network.my_id():
 			text += "  (du)"
-		var index: int = %SpielerListe.add_item(text)
+		# Foto als kleines rundes Symbol (ohne Foto: kein Symbol)
+		var index: int = %SpielerListe.add_item(text, Extras.get_look(peer_id).photo_icon)
 		%SpielerListe.set_item_custom_fg_color(index, Network.player_color(peer_id))
 
 	# Modus-Auswahl: nur der Host darf ändern.

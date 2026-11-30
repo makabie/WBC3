@@ -42,8 +42,9 @@ RUNS = {
     "basis": (False, 0, 25),
     "A": (True, 30, 55),
     # B: Im Match tröpfelt der Rest gedrosselt nach (1 Teil/0,1 s = 160 KB/s je
-    # Empfänger). Mit vier vollen Sounds sind das bis zu ~6 MB pro Client → ~40 s.
-    "B": (True, 0, 70),
+    # Empfänger). Mit Skin, vier vollen Sounds und Foto sind das bis zu ~8 MB pro
+    # Client → ~50 s.
+    "B": (True, 0, 85),
 }
 
 

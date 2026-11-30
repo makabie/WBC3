@@ -1,5 +1,5 @@
 extends SceneTree
-## Automatischer Test der Extras (Skin, Stimme, Speichern, Verteilen) – ohne Netzwerk.
+## Automatischer Test der Extras (Skin, Stimme, Foto, Speichern, Verteilen) – ohne Netzwerk.
 ## Start: Godot_console.exe --headless --path . -s res://tests/test_extras.gd
 ##
 ## Die Übertragung wird ohne echte Verbindung geprüft: Statt RPCs landen
@@ -40,6 +40,9 @@ func _initialize() -> void:
 	_test_voice_clip()
 	_test_voice_persistence()
 	_test_voice_transfer(network)
+	_test_photo()
+	_test_photo_persistence()
+	_test_photo_transfer(network)
 
 	network.players = {}
 	network.in_game = false
@@ -487,6 +490,191 @@ func _test_voice_transfer(network: Node) -> void:
 	extras._handle_chunk(2, true, 2, "schrei_3", 0, 0, PackedByteArray())
 	_check(extras.get_voice(2, "schrei_3") == null, "Gelöschter Sound → wieder Standard")
 	extras.free()
+
+
+# ---------------------------------------------------------------------------
+# Foto
+# ---------------------------------------------------------------------------
+
+func _test_photo() -> void:
+	print("Foto")
+	var source := _gradient_image(800, 600)
+	var png := source.save_png_to_buffer()
+	var jpg := source.save_jpg_to_buffer(0.9)
+	_check(FacePhoto.detect_format(png) == "png" and FacePhoto.detect_format(jpg) == "jpg"
+		and FacePhoto.detect_format("GIF89a....".to_ascii_buffer()) == "", "Format wird an den ersten Bytes erkannt")
+	_check(FacePhoto.read_dimensions(png) == Vector2i(800, 600) and FacePhoto.read_dimensions(jpg) == Vector2i(800, 600),
+		"Maße stehen im Dateikopf (PNG und JPG)")
+	var loaded: Dictionary = FacePhoto.load_source(jpg)
+	_check(loaded["image"] != null and loaded["image"].get_size() == Vector2i(800, 600), "JPG wird geladen")
+	var big: Dictionary = FacePhoto.load_source(_gradient_image(2000, 1000).save_png_to_buffer())
+	_check(big["image"] != null and big["image"].get_size() == Vector2i(1024, 512),
+		"Große Bilder werden zum Bearbeiten auf 1024 px verkleinert")
+	_check(FacePhoto.load_source("kein Bild".to_utf8_buffer())["error"] == FacePhoto.ERROR_FORMAT,
+		"Kein PNG/JPG wird abgelehnt")
+	print("  (Die folgenden PNG-Fehlermeldungen sind gewollt.)")
+	_check(FacePhoto.load_source(png.slice(0, 200))["image"] == null, "Abgeschnittenes Bild wird abgelehnt")
+	var huge_header := png.duplicate()
+	_put_u32_be(huge_header, 16, 50000)
+	_check(FacePhoto.load_source(huge_header)["error"] == FacePhoto.ERROR_TOO_BIG,
+		"Riesige Maße im Kopf werden vor dem Dekodieren abgelehnt")
+
+	# Zuschneiden: Ausschnitt bleibt im Bild
+	var size := Vector2i(800, 600)
+	_check(is_equal_approx(FacePhoto.crop_side(size, 1.0), 600.0) and is_equal_approx(FacePhoto.crop_side(size, 2.0), 300.0),
+		"Ausschnitt = kürzere Seite / Zoom")
+	_check(FacePhoto.clamp_center(size, 1.0, Vector2(0, 0)) == Vector2(300, 300), "Ausschnitt wird ins Bild geschoben")
+	_check(FacePhoto.clamp_center(size, 2.0, Vector2(9999, -50)) == Vector2(650, 150), "… auch beim Zoomen")
+	_check(FacePhoto.crop_rect(size, 2.0, Vector2(400, 300)) == Rect2i(250, 150, 300, 300), "Ausschnitt in Bildpixeln")
+	_check(FacePhoto.rotate_center_clockwise(size, Vector2(100, 50)) == Vector2(550, 100),
+		"Mitte dreht beim 90°-Drehen mit")
+	var rotated := FacePhoto.rotate_clockwise(source)
+	_check(rotated.get_size() == Vector2i(600, 800) and source.get_size() == Vector2i(800, 600),
+		"Drehen tauscht die Seiten (das Original bleibt)")
+	# Oben links (rot) liegt nach dem Drehen oben rechts
+	_check(rotated.get_pixel(599, 0).r > 0.8 and rotated.get_pixel(599, 0).b < 0.2, "Drehung im Uhrzeigersinn")
+
+	var cropped := FacePhoto.crop(source, 2.0, Vector2.ZERO)
+	_check(cropped.get_size() == Vector2i(256, 256) and cropped.get_format() == Image.FORMAT_RGB8,
+		"Ausschnitt ist 256×256 RGB")
+	_check(cropped.get_pixel(5, 5).r > 0.8, "Ausschnitt oben links zeigt die rote Ecke")
+	var bytes := FacePhoto.encode(cropped)
+	_check(not bytes.is_empty() and bytes.size() <= FacePhoto.MAX_BYTES and FacePhoto.is_valid(bytes),
+		"Ausschnitt → gültiges PNG (%d Byte)" % bytes.size())
+	var decoded := FacePhoto.decode(bytes)
+	_check(decoded != null and decoded.get_size() == Vector2i(256, 256)
+		and decoded.get_pixel(5, 5).is_equal_approx(cropped.get_pixel(5, 5)), "PNG übersteht hin und zurück")
+	var texture := FacePhoto.to_texture(bytes)
+	_check(texture != null and texture.get_image().has_mipmaps(), "Textur mit Mipmaps")
+	var icon := FacePhoto.to_icon(bytes)
+	_check(icon != null and icon.get_size() == Vector2(FacePhoto.ICON_SIZE, FacePhoto.ICON_SIZE)
+		and icon.get_image().get_pixel(0, 0).a < 0.1 and icon.get_image().get_pixel(14, 14).a > 0.9,
+		"Rundes Symbol für die Lobbyliste")
+
+	# Ungültige Fotos
+	var wrong_size := _gradient_image(255, 256)
+	wrong_size.convert(Image.FORMAT_RGB8)
+	_check(not FacePhoto.is_valid(wrong_size.save_png_to_buffer()), "Falsche Maße (255×256) werden abgelehnt")
+	_check(FacePhoto.encode(wrong_size).is_empty(), "… und gar nicht erst kodiert")
+	var rgba := cropped.duplicate() as Image
+	rgba.convert(Image.FORMAT_RGBA8)
+	_check(not FacePhoto.is_valid(rgba.save_png_to_buffer()), "RGBA statt RGB wird abgelehnt")
+	_check(not FacePhoto.is_valid(cropped.save_jpg_to_buffer()), "JPG als Foto wird abgelehnt")
+	var lying := bytes.duplicate()
+	_put_u32_be(lying, 16, 65536)
+	_check(not FacePhoto.is_valid(lying), "Manipulierter Kopf (65 536 px breit) wird abgelehnt")
+	var truncated := bytes.slice(0, bytes.size() / 2)
+	print("  (Die folgenden PNG-Fehlermeldungen sind gewollt.)")
+	_check(FacePhoto.is_valid_header(truncated) and not FacePhoto.is_valid(truncated),
+		"Abgeschnittenes PNG mit gültigem Kopf wird beim Dekodieren abgelehnt")
+	var too_big := bytes.duplicate()
+	too_big.resize(FacePhoto.MAX_BYTES + 1)
+	_check(not FacePhoto.is_valid(too_big), "Größer als 200 000 Byte wird abgelehnt")
+	var test_photo := FacePhoto.make_test_photo(7)
+	_check(FacePhoto.is_valid(test_photo) and test_photo.size() > 190000,
+		"--extras-test: Foto nahe der Obergrenze (%d Byte)" % test_photo.size())
+
+
+func _test_photo_persistence() -> void:
+	print("Foto speichern und Neustart")
+	var extras: Node = EXTRAS_SCRIPT.new()
+	extras.load_own()
+	_check(extras.get_look(1).photo == null, "Ohne Foto: gezeichnetes Gesicht")
+	var bytes := FacePhoto.encode(FacePhoto.crop(_gradient_image(400, 300), 1.0, Vector2(200, 150)))
+	_check(not extras.set_own("foto", PackedByteArray([1, 2, 3])), "Ungültiges Foto wird nicht gesetzt")
+	_check(extras.set_own("foto", bytes), "Eigenes Foto wird gesetzt")
+	var look: WalrusLook = extras.get_look(1)
+	_check(look.photo is Texture2D and look.photo_icon is Texture2D and not look.is_default(),
+		"Look enthält das Foto als Textur")
+	_check(FileAccess.file_exists(TEST_DIR + "extras/foto.png")
+		and not FileAccess.file_exists(TEST_DIR + "extras/foto.png.tmp"), "Foto liegt als foto.png auf der Platte")
+	extras.free()
+
+	var restarted: Node = EXTRAS_SCRIPT.new()
+	restarted.load_own()
+	_check(restarted.get_own("foto") == bytes, "Foto ist nach dem Neustart byteweise gleich")
+	_check(restarted.get_look(1).photo != null, "Nach dem Neustart trägt das Walross das Foto")
+
+	# Beschädigte Datei ergibt Standard
+	var file := FileAccess.open(TEST_DIR + "extras/foto.png", FileAccess.WRITE)
+	file.store_buffer(bytes.slice(0, 100))
+	file.close()
+	print("  (Die folgenden PNG-Fehlermeldungen sind gewollt.)")
+	restarted.load_own()
+	_check(restarted.get_own("foto").is_empty() and restarted.get_look(1).photo == null,
+		"Beschädigte Datei ergibt das gezeichnete Gesicht")
+	var oversized := PackedByteArray()
+	oversized.resize(FacePhoto.MAX_BYTES * 3)
+	file = FileAccess.open(TEST_DIR + "extras/foto.png", FileAccess.WRITE)
+	file.store_buffer(oversized)
+	file.close()
+	restarted.load_own()
+	_check(restarted.get_own("foto").is_empty(), "Zu große Datei wird gar nicht geladen")
+
+	restarted.set_own("foto", bytes)
+	restarted.clear_own("foto")
+	_check(not FileAccess.file_exists(TEST_DIR + "extras/foto.png"), "„Foto entfernen“ löscht die Datei")
+	_check(restarted.get_look(1).photo == null, "Danach wieder gezeichnetes Gesicht")
+	restarted.load_own()
+	_check(restarted.get_own("foto").is_empty(), "Entferntes Foto bleibt entfernt")
+	restarted.fill_for_test()
+	var test_photo: PackedByteArray = restarted.get_own("foto")
+	_check(restarted.is_valid("foto", test_photo) and test_photo.size() > 190000,
+		"--extras-test füllt auch das Foto (fast) bis zur Obergrenze")
+	restarted.free()
+
+
+func _test_photo_transfer(network: Node) -> void:
+	print("Foto verteilen")
+	_players(network, [1, 2, 3])
+	network.in_game = false
+	var extras := _new_extras()
+	var bytes := FacePhoto.make_test_photo(42)
+	_check(_deliver(extras, 2, true, 2, "foto", bytes, extras.CHUNK), "Alle Teile werden quittiert")
+	_check(extras.get_data(2, "foto") == bytes, "Host setzt das Foto aus 16-KB-Teilen zusammen")
+	_check(extras.get_look(2).photo != null and extras.get_look(3).photo == null,
+		"Spieler 2 trägt sein Foto, Spieler 3 das gezeichnete Gesicht")
+	var parts := ceili(float(bytes.size()) / extras.CHUNK)
+	for i in parts:
+		extras._tick(200.0 + i)
+		for j in extras.WINDOW_LOBBY:
+			extras._handle_ack(3)
+	_check(_chunks_to(3).size() == parts, "Host reicht das Foto in %d Teilen weiter" % parts)
+
+	# Ungültiges Bild (falsche Maße) wird verworfen, das alte bleibt
+	var wrong := _gradient_image(128, 128)
+	wrong.convert(Image.FORMAT_RGB8)
+	_check(_deliver(extras, 2, true, 2, "foto", wrong.save_png_to_buffer(), 1000)
+		and extras.get_data(2, "foto") == bytes, "Bild mit falschen Maßen wird verworfen (quittiert trotzdem)")
+	_check(extras._handle_chunk(2, true, 2, "foto", FacePhoto.MAX_BYTES + 1, 0, bytes.slice(0, 10))
+		and extras._incoming.is_empty(), "Überlanges Foto wird verworfen")
+	extras.free()
+
+	# Client-Seite: Der Host liefert das Foto von Spieler 3
+	_players(network, [1, 2, 3])
+	var client := _new_extras()
+	_deliver(client, 1, false, 3, "foto", bytes, client.CHUNK)
+	_check(client.get_look(3).photo != null, "Client zeigt das Foto eines Mitspielers")
+	client._handle_chunk(1, false, 3, "foto", 0, 0, PackedByteArray())
+	_check(client.get_look(3).photo == null, "Gelöschtes Foto → gezeichnetes Gesicht")
+	client.free()
+
+
+## Testbild mit Verlauf: oben links rot, unten rechts blau.
+func _gradient_image(width: int, height: int) -> Image:
+	var image := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
+	for y in height:
+		for x in width:
+			var u := float(x) / maxi(width - 1, 1)
+			var v := float(y) / maxi(height - 1, 1)
+			image.set_pixel(x, y, Color(1.0 - (u + v) / 2.0, 0.3, (u + v) / 2.0))
+	return image
+
+
+## Schreibt eine Zahl als 4 Byte Big Endian (wie im PNG-Kopf).
+func _put_u32_be(bytes: PackedByteArray, offset: int, value: int) -> void:
+	for i in 4:
+		bytes[offset + i] = (value >> (24 - 8 * i)) & 0xFF
 
 
 # ---------------------------------------------------------------------------

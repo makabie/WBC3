@@ -1,16 +1,17 @@
 extends Node
-## Extras pro Spieler (Autoload „Extras“): Skin und eigene Brüll-Sounds – später
-## auch das Foto.
+## Extras pro Spieler (Autoload „Extras“): Skin, eigene Brüll-Sounds und das
+## Foto als Walross-Gesicht.
 ##
 ## - Lädt die eigenen Extras von der Platte (Skin: Einstellungen, Abschnitt
-##   „skin“; Sounds: <Einstellungs-Verzeichnis>/extras/<name>.pcm).
+##   „skin“; Sounds: <Einstellungs-Verzeichnis>/extras/<name>.pcm;
+##   Foto: <Einstellungs-Verzeichnis>/extras/foto.png).
 ## - Verteilt sie in der Lobby über den Host an alle Mitspieler: in Teilen zu
 ##   höchstens 16 KB, mit Quittung. Pro Empfänger sind höchstens 4 Teile
 ##   unquittiert unterwegs (im Match nur 1 Teil, höchstens alle 0,1 s) – so
 ##   bleibt die Leitung frei für Startsignal und Spielzustand.
 ## - Prüft alles, was ankommt (Host und Client): nur bekannte Schlüssel,
 ##   Größenlimit, lückenlose Teile, Format-Prüfung des Typs.
-## - Liefert dem Spiel zu einer Peer-ID das Aussehen (get_look), den Namen
+## - Liefert dem Spiel zu einer Peer-ID das Aussehen samt Foto (get_look), den Namen
 ##   samt Titel (full_name) und die Stimme (play_voice). Fehlt etwas, gilt der
 ##   Standard.
 ##
@@ -46,8 +47,9 @@ const LIMITS := {
 	"schrei_2": VoiceClip.MAX_BYTES,
 	"schrei_3": VoiceClip.MAX_BYTES,
 	"platsch_schrei": VoiceClip.MAX_BYTES,
+	"foto": FacePhoto.MAX_BYTES,
 }
-## Unterordner (im Einstellungs-Verzeichnis) für eigene Sounds
+## Unterordner (im Einstellungs-Verzeichnis) für eigene Sounds und das Foto
 const EXTRAS_DIR := "extras/"
 
 ## Test-Hilfe: statt RPCs wird diese Funktion aufgerufen:
@@ -107,11 +109,20 @@ func _process(_delta: float) -> void:
 func get_look(peer_id: int) -> WalrusLook:
 	if peer_id == _my_id():
 		if _own_look == null:
-			_own_look = WalrusLook.from_bytes(_own.get("skin", PackedByteArray()))
+			_own_look = _make_look(peer_id)
 		return _own_look
 	if not _looks.has(peer_id):
-		_looks[peer_id] = WalrusLook.from_bytes(get_data(peer_id, "skin"))
+		_looks[peer_id] = _make_look(peer_id)
 	return _looks[peer_id]
+
+
+func _make_look(peer_id: int) -> WalrusLook:
+	var look := WalrusLook.from_bytes(get_data(peer_id, "skin"))
+	var photo := get_data(peer_id, "foto")
+	if not photo.is_empty():
+		look.photo = FacePhoto.to_texture(photo)
+		look.photo_icon = FacePhoto.to_icon(photo)
+	return look
 
 
 ## Name mit Titel, z. B. „Horst, der Schreckliche“.
@@ -209,6 +220,8 @@ func is_valid(key: String, bytes: PackedByteArray) -> bool:
 	match key:
 		"skin":
 			return WalrusLook.parse_skin(bytes) is Dictionary
+		"foto":
+			return FacePhoto.is_valid(bytes)
 	return false
 
 
@@ -229,31 +242,42 @@ func load_own() -> void:
 	if not skin.is_default():
 		_own["skin"] = skin.to_bytes()
 	_voices.clear()
-	for key in VOICE_KEYS:
-		var bytes := FileAccess.get_file_as_bytes(_voice_path(key))
+	for key: String in LIMITS:
+		if key == "skin":
+			continue
+		var path := _file_path(key)
+		if not FileAccess.file_exists(path):
+			continue
+		# Größe vor dem Lesen prüfen – eine riesige Datei wird gar nicht erst geladen
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file == null or file.get_length() > LIMITS[key]:
+			continue
+		var bytes := file.get_buffer(file.get_length())
 		if is_valid(key, bytes):
 			_own[key] = bytes
 
 
-## Speicherort eines eigenen Sounds.
-func _voice_path(key: String) -> String:
+## Speicherort eines eigenen Elements, das als Datei liegt (Sounds, Foto).
+func _file_path(key: String) -> String:
+	if key == "foto":
+		return Settings.base_dir + EXTRAS_DIR + "foto.png"
 	return Settings.base_dir + EXTRAS_DIR + key + ".pcm"
 
 
 func _save_own(key: String, bytes: PackedByteArray) -> void:
-	if key in VOICE_KEYS:
+	if key in VOICE_KEYS or key == "foto":
 		# Erst in eine Nebendatei schreiben, dann umbenennen – ein Abbruch
-		# mitten im Schreiben hinterlässt so keine halbe Aufnahme.
-		var path := _voice_path(key)
+		# mitten im Schreiben hinterlässt so keine halbe Datei.
+		var path := _file_path(key)
 		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 		var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 		if file == null:
-			push_warning("Sound „%s“ konnte nicht gespeichert werden." % key)
+			push_warning("„%s“ konnte nicht gespeichert werden." % key)
 			return
 		file.store_buffer(bytes)
 		file.close()
 		if DirAccess.rename_absolute(path + ".tmp", path) != OK:
-			push_warning("Sound „%s“ konnte nicht gespeichert werden." % key)
+			push_warning("„%s“ konnte nicht gespeichert werden." % key)
 		return
 	match key:
 		"skin":
@@ -263,9 +287,9 @@ func _save_own(key: String, bytes: PackedByteArray) -> void:
 
 
 func _delete_own(key: String) -> void:
-	if key in VOICE_KEYS:
-		if FileAccess.file_exists(_voice_path(key)):
-			DirAccess.remove_absolute(_voice_path(key))
+	if key in VOICE_KEYS or key == "foto":
+		if FileAccess.file_exists(_file_path(key)):
+			DirAccess.remove_absolute(_file_path(key))
 		return
 	match key:
 		"skin":
@@ -291,6 +315,7 @@ func fill_for_test() -> void:
 		for j in clip.size():
 			clip[j] = 0.5 * sin(TAU * (150.0 + 50.0 * i) * j / VoiceClip.RATE)
 		_own[VOICE_KEYS[i]] = VoiceClip.to_bytes(clip)
+	_own["foto"] = FacePhoto.make_test_photo(OS.get_process_id())
 	_own_look = null
 	_voices.clear()
 

@@ -1,12 +1,15 @@
 class_name WalrusLook
 extends RefCounted
 ## Aussehen eines Walrosses über die Spielerfarbe hinaus: Hut, Brille,
-## Schnurrbart und Titel (später auch das Foto).
+## Schnurrbart, Titel und das Foto als Gesicht.
 ##
 ## Übers Netz und für Extras geht der Skin als kleines JSON-Objekt:
 ##   {"hut": "krone", "brille": "monokel", "schnurrbart": "kaiser", "titel": "der Schreckliche"}
 ## Unbekannte Werte werden zu „keiner“, der Titel wird bereinigt. So kann ein
 ## kaputter oder manipulierter Skin nie etwas anderes als „Standard“ ergeben.
+##
+## Das Foto ist ein eigenes Element (siehe FacePhoto); Extras.get_look() hängt
+## es als Textur an.
 
 const HATS: Array[String] = ["", "zylinder", "wikingerhelm", "krone", "pudelmuetze"]
 const HAT_NAMES: Array[String] = ["keiner", "Zylinder", "Wikingerhelm", "Krone", "Pudelmütze"]
@@ -20,6 +23,10 @@ var hat := ""
 var glasses := ""
 var mustache := ""
 var title := ""
+## Foto als Gesicht (null = gezeichnetes Gesicht)
+var photo: Texture2D = null
+## Kleines rundes Symbol des Fotos für die Lobbyliste (null = keins)
+var photo_icon: Texture2D = null
 
 
 ## Liest einen Skin aus einem Dictionary (Werte werden geprüft).
@@ -57,9 +64,9 @@ func to_bytes() -> PackedByteArray:
 	return JSON.stringify(to_dict()).to_utf8_buffer()
 
 
-## Sieht das Walross aus wie ohne Skin?
+## Sieht das Walross aus wie ohne Skin und ohne Foto?
 func is_default() -> bool:
-	return hat == "" and glasses == "" and mustache == "" and title == ""
+	return hat == "" and glasses == "" and mustache == "" and title == "" and photo == null
 
 
 ## Titel bereinigen: keine Steuerzeichen (auch keine unsichtbaren

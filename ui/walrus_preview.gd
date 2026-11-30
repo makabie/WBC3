@@ -8,6 +8,7 @@ const ZOOM := 2.6
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(240, 240)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	Extras.changed.connect(func(_id, _key): queue_redraw())
 	Network.players_changed.connect(queue_redraw)
 
