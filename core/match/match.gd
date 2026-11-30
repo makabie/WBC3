@@ -97,7 +97,12 @@ func _next_round() -> void:
 	round_number += 1
 	_round_running = false
 	_set_round.rpc(round_number)
-	print("[Match] Runde %d startet" % round_number)
+	if round_number == 1:
+		# Für den Lasttest: Dauer vom Startsignal bis zur ersten Runde
+		print("[Match] Runde 1 startet (%.2f s nach Matchstart)"
+			% ((Time.get_ticks_msec() - Network.game_start_msec) / 1000.0))
+	else:
+		print("[Match] Runde %d startet" % round_number)
 	mode.prepare_round(round_number)
 	var countdown: float = mode.get_setting("countdown", 3.0)
 	for i in range(ceili(countdown), 0, -1):
@@ -117,7 +122,7 @@ func _on_round_finished(winner_id: int) -> void:
 	var text := "Niemand überlebt. Das Eis gewinnt!"
 	if winner_id != 0 and scores.has(winner_id):
 		scores[winner_id]["siege"] += 1
-		text = "%s gewinnt die Runde!" % Network.player_name(winner_id)
+		text = "%s gewinnt die Runde!" % Extras.full_name(winner_id)
 	_sync_scores.rpc(scores)
 	print("[Match] Runde %d: %s  Punkte: %s" % [round_number, text, scores])
 	_show_message.rpc(text, ROUND_RESULT_TIME, "rundensieg" if winner_id != 0 else "")

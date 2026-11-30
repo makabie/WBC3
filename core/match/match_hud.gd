@@ -92,7 +92,7 @@ func show_match_end(winner_id: int, scores: Dictionary) -> void:
 	for child in box.get_children():
 		child.queue_free()
 
-	var title := "%s ist der WALROSS-KÖNIG!" % Network.player_name(winner_id) if winner_id else "Kein Sieger …"
+	var title := "%s ist der WALROSS-KÖNIG!" % Extras.full_name(winner_id) if winner_id else "Kein Sieger …"
 	box.add_child(_make_label(title, 40, Network.player_color(winner_id)))
 	box.add_child(_make_label("Das Eis bebt. Die Legenden werden noch Generationen davon erzählen.", 16, Color(0.8, 0.9, 1)))
 

@@ -1,12 +1,13 @@
 extends Control
 ## Hauptmenü und Lobby.
 ##
-## Zwei „Seiten“ in einer Szene:
+## Drei „Seiten“ in einer Szene:
 ## - StartSeite: Name eingeben, hosten, Spiel suchen oder per IP beitreten
 ## - LobbySeite: Spielerliste, Modus-Auswahl, Start (nur Host)
+## - WalrossSeite: „Mein Walross“ gestalten (Skin), mit Vorschau
 ##
 ## Test-Argumente (siehe core/dev_args.gd):
-##   --name=Horst  --host  --join=IP  --autostart=3  --quit=SEKUNDEN
+##   --name=Horst  --host  --join=IP  --autostart=3  --autostart-delay=SEK  --quit=SEKUNDEN
 
 ## Szene, die den Match-Ablauf steuert (lädt dann den Modus).
 const MATCH_SCENE := "res://core/match/match.tscn"
@@ -15,6 +16,8 @@ const MIN_PLAYERS := 2
 
 ## Host: startet automatisch, sobald so viele Spieler da sind (0 = aus).
 var _autostart_players := 0
+## Host: so viele Sekunden nach Erreichen der Spielerzahl starten.
+var _autostart_delay := 0.0
 ## Test-Argumente nur beim ersten Öffnen des Menüs auswerten
 ## (nicht nochmal, wenn man nach einem Match zurückkommt).
 static var _dev_args_done := false
@@ -31,6 +34,7 @@ func _ready() -> void:
 	%VerlassenKnopf.pressed.connect(_on_leave_pressed)
 	%StartKnopf.pressed.connect(_on_start_pressed)
 	%ModusAuswahl.item_selected.connect(_on_mode_selected)
+	%WalrossKnopf.pressed.connect(_show_walrus_page)
 
 	Network.players_changed.connect(_update_lobby)
 	Network.lobby_changed.connect(_update_lobby)
@@ -39,11 +43,16 @@ func _ready() -> void:
 	Network.disconnected.connect(_on_disconnected)
 	Network.game_started.connect(_on_game_started)
 	LanDiscovery.hosts_changed.connect(_update_game_list)
+	Extras.changed.connect(func(_id, _key): _update_lobby())
+	Extras.transfer_changed.connect(_update_lobby)
 
 	%NameEingabe.text = Settings.get_value("spieler", "name", "")
 	%IpEingabe.text = Settings.get_value("spieler", "letzte_ip", "")
 
 	%MikrofonBereich.add_child(MicPanel.new())
+	var walrus_page := WalrusPage.new()
+	walrus_page.done.connect(_show_lobby)
+	%WalrossSeite.add_child(walrus_page)
 
 	for mode_id in ModeRegistry.get_mode_ids():
 		%ModusAuswahl.add_item(ModeRegistry.get_mode_name(mode_id))
@@ -68,6 +77,7 @@ func _ready() -> void:
 func _show_start() -> void:
 	%StartSeite.visible = true
 	%LobbySeite.visible = false
+	%WalrossSeite.visible = false
 	%BeitretenKnopf.disabled = true
 	LanDiscovery.start_search()
 	_update_game_list()
@@ -76,9 +86,18 @@ func _show_start() -> void:
 func _show_lobby() -> void:
 	%StartSeite.visible = false
 	%LobbySeite.visible = true
+	%WalrossSeite.visible = false
 	LanDiscovery.stop_search()
 	_set_status("")
 	_update_lobby()
+
+
+## Seite „Mein Walross“. Spielerliste und Autostart laufen im Hintergrund weiter.
+func _show_walrus_page() -> void:
+	%StartSeite.visible = false
+	%LobbySeite.visible = false
+	%WalrossSeite.visible = true
+	_set_status("")
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +183,7 @@ func _update_game_list() -> void:
 # ---------------------------------------------------------------------------
 
 func _update_lobby() -> void:
-	if not %LobbySeite.visible:
+	if not (%LobbySeite.visible or %WalrossSeite.visible):
 		return
 	var host_name := Network.player_name(1)
 	if Network.is_host():
@@ -178,7 +197,7 @@ func _update_lobby() -> void:
 	var ids := Network.players.keys()
 	ids.sort()
 	for peer_id in ids:
-		var text := Network.player_name(peer_id)
+		var text := Extras.full_name(peer_id)
 		if peer_id == 1:
 			text += "  (Host)"
 		if peer_id == Network.my_id():
@@ -197,10 +216,25 @@ func _update_lobby() -> void:
 	%StartKnopf.visible = Network.is_host()
 	%StartKnopf.disabled = not enough
 	%StartKnopf.text = "Match starten!" if enough else "Warte auf Mitspieler (min. %d) ..." % MIN_PLAYERS
+	if enough and Network.is_host():
+		# Starten geht immer – was fehlt, wird im Match gedrosselt nachgeliefert.
+		var loading := Extras.pending_peers().size()
+		if loading > 0:
+			%StartKnopf.text += "  (Extras laden noch bei %d Spieler%s)" % [loading, "n" if loading > 1 else ""]
 
 	if Network.is_host() and _autostart_players > 0 and Network.players.size() >= _autostart_players:
 		_autostart_players = 0
-		_on_start_pressed()
+		_autostart()
+
+
+## Test-Hilfe: automatisch starten (optional nach --autostart-delay Sekunden).
+func _autostart() -> void:
+	if _autostart_delay > 0.0:
+		print("[Lobby] Autostart in %.1f s" % _autostart_delay)
+		await get_tree().create_timer(_autostart_delay).timeout
+		if not Network.is_host() or Network.in_game:
+			return
+	_on_start_pressed()
 
 
 func _on_mode_selected(index: int) -> void:
@@ -262,14 +296,12 @@ func _handle_dev_args() -> void:
 		%NameEingabe.text = args["name"]
 	if args.has("autostart"):
 		_autostart_players = int(args["autostart"])
+	if args.has("autostart-delay"):
+		_autostart_delay = float(args["autostart-delay"])
 	if args.has("host"):
 		_on_host_pressed()
 	elif args.has("join"):
 		%IpEingabe.text = args["join"]
 		_join(args["join"])
 	DevArgs.screenshot_if_requested(self)
-	if args.has("quit"):
-		await get_tree().create_timer(float(args["quit"])).timeout
-		Network.leave()
-		await get_tree().create_timer(0.3).timeout
-		get_tree().quit()
+	DevArgs.quit_if_requested(get_tree())

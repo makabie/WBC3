@@ -24,6 +24,21 @@ static func parse() -> Dictionary:
 	return result
 
 
+## --quit=SEK: nach SEK Sekunden Verbindung trennen und beenden. Läuft über
+## einen Timer des SceneTree weiter, auch wenn die Szene wechselt (z. B. ins Match).
+static func quit_if_requested(tree: SceneTree) -> void:
+	var args := parse()
+	if args.has("quit"):
+		tree.create_timer(float(args["quit"])).timeout.connect(_quit_now.bind(tree))
+
+
+static func _quit_now(tree: SceneTree) -> void:
+	print("[Test] Beenden (--quit)")
+	Network.leave()
+	await tree.create_timer(0.3).timeout
+	tree.quit()
+
+
 ## --screenshot=PFAD: speichert ein Bildschirmfoto (nach --screenshot-delay=SEK, Standard 2)
 ## (nur mit Fenster, nicht mit --headless).
 static func screenshot_if_requested(node: Node) -> void:
