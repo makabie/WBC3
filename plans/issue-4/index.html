@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan #4 – Schollen, Zufallsevents &amp; Power-ups</title>
+<style>
+:root { color-scheme: light dark; --bg:#f7fafc; --fg:#1b2733; --mut:#55687a; --card:#fff; --line:#d3dfe9; --acc:#0b6aa8; --code:#edf3f8; --soft:#e3f0fa; --warn:#fdf1dc; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0f1720; --fg:#e4edf5; --mut:#9db0c2; --card:#172330; --line:#2d3f51; --acc:#6cc0f5; --code:#0b1219; --soft:#16324a; --warn:#3a2e17; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:800px; margin:0 auto; padding:0 20px 80px; overflow-wrap:break-word; }
+h1 { font-size:clamp(1.7rem,6vw,2.5rem); line-height:1.15; margin:.3em 0; }
+h2 { font-size:1.5rem; line-height:1.25; margin:0 0 .6em; color:var(--acc); }
+h3 { font-size:1.2rem; line-height:1.3; margin:0 0 .5em; }
+h4 { font-size:1rem; margin:1.4em 0 .3em; }
+main > section { padding:44px 0; border-top:1px solid var(--line); }
+main > section:first-child { border-top:0; padding-top:60px; }
+.lead { font-size:1.2rem; }
+.mut { color:var(--mut); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin:24px 0; }
+.q { background:var(--warn); border-radius:12px; padding:18px 22px; margin:18px 0; }
+.q p { margin:.4em 0; }
+code { background:var(--code); padding:.1em .3em; border-radius:4px; font-size:.87em; overflow-wrap:anywhere; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; font-size:.82rem; line-height:1.5; }
+pre code { background:none; padding:0; font-size:1em; overflow-wrap:normal; white-space:pre; }
+.scroll { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-size:.93rem; }
+th,td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); overflow-wrap:normal; }
+li { margin:.3em 0; }
+figure { margin:24px 0; }
+figcaption { color:var(--mut); font-size:.9rem; }
+svg { display:block; width:100%; max-width:480px; height:auto; margin:0 auto 12px; }
+svg.wide { max-width:560px; }
+svg text { fill:var(--fg); font:13px system-ui,-apple-system,"Segoe UI",sans-serif; }
+svg .b { font-weight:700; }
+svg .m { fill:var(--mut); font-size:12px; }
+svg .box { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+svg .hot { fill:var(--soft); stroke:var(--acc); stroke-width:1.5; }
+svg .ln { stroke:var(--acc); stroke-width:2; fill:none; }
+svg .hd { fill:var(--acc); }
+svg .sea { fill:#1f5f8f; }
+svg .ice { fill:#e6f5ff; }
+svg .core { fill:#b5daf0; }
+</style>
+</head>
+<body>
+<main>
+
+<section id="titel">
+<p class="mut">Plan zu Issue #4</p>
+<h1>Schollen, Zufallsevents &amp; Power-ups</h1>
+<p class="lead">Alle Mitspieler bekommen im Modus „Eisscholle“ drei wählbare Schollen, etwa alle 20 Sekunden ein Zufallsevent und vier Power-ups; der Host stellt das in der Lobby ein.</p>
+</section>
+
+<section id="problem">
+<h2>Problem</h2>
+<ul>
+<li><strong>Jede Runde ist gleich.</strong> <code>IceFloe</code> kennt nur eine runde Scholle um den Nullpunkt. Außer Abbruch, Sudden Death und Möwenfischen passiert nichts.</li>
+<li><strong>Die Lobby kann nur den Modus wählen.</strong> <code>Network._sync_lobby(mode_id)</code> überträgt keine Einstellungen.</li>
+<li><strong>Einstellungen sind nicht host-autoritativ.</strong> Jeder PC liest in <code>match.gd</code> seine eigene <code>spielmodi.cfg</code> samt <code>--mode-set</code>. Weichen sie ab, baut ein Client andere Segmente als der Host. Mit wählbaren Schollen wird das zum echten Fehler.</li>
+<li><strong>Das Walross kennt keine befristeten Boni</strong> und keinen Untergrund, der sich bewegt.</li>
+</ul>
+</section>
+
+<section id="ansatz">
+<h2>Ansatz</h2>
+<p>Der Host schickt beim Start die <strong>kompletten Match-Einstellungen</strong> an alle. Eine Scholle wird zur <strong>Liste von Inseln</strong>: Klassisch und Donut haben eine, Treibeis sieben. Events laufen als <strong>reine Funktion der Rundenzeit</strong>: Der Host sendet nur Typ, Startzeit und Parameter, alle PCs zeichnen daraus dasselbe Bild. Wirkung auf Walrosse hat ausschließlich der Host.</p>
+<figure>
+<svg viewBox="0 0 400 500" role="img" aria-labelledby="d1t">
+<title id="d1t">Datenfluss von der Lobby über den Host zu den Clients</title>
+<rect class="box" x="20" y="10" width="360" height="66" rx="8"/>
+<text class="b" x="200" y="36" text-anchor="middle">Lobby (Host wählt)</text>
+<text class="m" x="200" y="58" text-anchor="middle">Scholle · Zufallsevents · Power-ups</text>
+<path class="ln" d="M200 76V116"/><path class="hd" d="M194 112h12l-6 10z"/>
+<text class="m" x="212" y="101">_start_game(Modus, Einstellungen)</text>
+<rect class="box" x="20" y="122" width="360" height="50" rx="8"/>
+<text class="b" x="200" y="152" text-anchor="middle">Match lädt Modus auf allen PCs</text>
+<path class="ln" d="M200 172V196"/><path class="hd" d="M194 192h12l-6 10z"/>
+<rect class="hot" x="20" y="202" width="360" height="148" rx="8"/>
+<text class="b" x="200" y="226" text-anchor="middle">Host: eisscholle.gd, jeder Physik-Tick</text>
+<text x="40" y="252">1  Zeit weiter, Inseln bewegen (IceFloe)</text>
+<text x="40" y="276">2  Abbruch, Möwen, Fische</text>
+<text x="40" y="300">3  Ereignisse + Power-ups wirken lassen</text>
+<text x="40" y="324">4  Wer steht nicht auf Eis? → fällt</text>
+<path class="ln" d="M110 350V416"/><path class="hd" d="M104 412h12l-6 10z"/>
+<path class="ln" d="M290 350V416"/><path class="hd" d="M284 412h12l-6 10z"/>
+<text class="m" x="20" y="376">zuverlässig:</text>
+<text class="m" x="20" y="394">Ereignisse</text>
+<text class="m" x="302" y="376">laufend: Zeit,</text>
+<text class="m" x="302" y="394">Walrosse, Bits</text>
+<rect class="box" x="20" y="422" width="360" height="66" rx="8"/>
+<text class="b" x="200" y="448" text-anchor="middle">Clients: nur anzeigen</text>
+<text class="m" x="200" y="470" text-anchor="middle">Inseln und Events aus der Host-Zeit berechnet</text>
+</svg>
+<figcaption>Keine neuen Dauer-Pakete: Schollendrift, Robben und Orca folgen aus der bereits synchronisierten Zeit <code>elapsed</code>.</figcaption>
+</figure>
+<p>Es gibt bisher keine AGENTS.md, CLAUDE.md oder ADRs. Maßgeblich sind README und Code-Stil: deutsche Kommentare, Kern bleibt modusneutral, Zahlen in <code>config/spielmodi.cfg</code>, selbst gezeichnete Grafik und eigene Platzhalter-Sounds.</p>
+</section>
+
+<section id="aenderungen">
+<h2>Änderungen je Bereich</h2>
+<p>Vier Arbeitspakete, strikt nacheinander – sie berühren alle <code>eisscholle.gd</code>. Jedes ist ein Pull Request und für sich spielbar.</p>
+<div class="scroll"><table>
+<tr><th>Paket</th><th>Lobby/Netz</th><th>Scholle/Modus</th><th>Walross</th></tr>
+<tr><td><a href="#stage-1">1 Optionen + Donut</a></td><td>Optionen, Einstellungen vom Host</td><td>Inseln, Donut</td><td>Bot-Heimatpunkt</td></tr>
+<tr><td><a href="#stage-2">2 Treibeis</a></td><td>neuer Auswahlwert</td><td>Drift, Springen</td><td><code>ice_velocity</code></td></tr>
+<tr><td><a href="#stage-3">3 Zufallsevents</a></td><td>Schalter</td><td>Ereignisse, Bisse</td><td><code>wind</code></td></tr>
+<tr><td><a href="#stage-4">4 Power-ups</a></td><td>Schalter</td><td>Power-up-Fische</td><td>Boni</td></tr>
+</table></div>
+<p><strong>Gilt für jedes Paket:</strong> <code>PROTOCOL_VERSION</code> um einen Schritt erhöhen (0.2 … 0.5), README (Abschnitt 6, 7, 10) und Kommentare in <code>spielmodi.cfg</code> nachziehen. Neue Sounds werden in <code>tools/platzhalter_sounds.py</code> <em>am Ende</em> angehängt, damit der feste Zufalls-Seed die bestehenden Dateien nicht verändert; WAV und <code>.import</code> werden mit eingecheckt.</p>
+
+<section id="stage-1" class="card">
+<h3>Paket 1 · Lobby-Optionen, Insel-Modell und Donut</h3>
+<h4>Daten: Optionen deklarieren</h4>
+<p>Der Kern bleibt modusneutral: Der Modus beschreibt seine Optionen in der Config. Mit <code>werte</code> entsteht eine Auswahlliste, ohne <code>werte</code> ein Häkchen. Der Standard ist der gleichnamige Wert im Abschnitt.</p>
+<pre><code>; [eisscholle]
+scholle="klassisch"
+lobby_optionen=[
+  {"key": "scholle", "name": "Scholle", "werte": {
+    "klassisch": "Die Klassische", "donut": "Der Donut",
+    "zufall": "Zufall"}}
+]</code></pre>
+<h4>Netzwerk und Registry</h4>
+<pre><code># heute (network.gd / match.gd)
+func _sync_lobby(mode_id: String)
+func _start_game(mode_id: String)
+mode.settings = ModeRegistry.get_settings(mode_id)  # lokal!
+
+# neu
+var lobby_options: Dictionary = {}    # gültig für lobby_mode_id
+var match_settings: Dictionary = {}   # vom Host, auf allen PCs
+func set_lobby_option(key: String, value: Variant)  # nur Host
+func _sync_lobby(mode_id: String, options: Dictionary)
+func _start_game(mode_id: String, new_settings: Dictionary)
+mode.settings = Network.match_settings.duplicate(true)</code></pre>
+<ul>
+<li><code>ModeRegistry.get_lobby_options(mode_id)</code>, <code>default_options(mode_id)</code> und <code>is_valid_option(mode_id, key, value)</code>: Unbekannte Schlüssel oder Werte lehnt der Host ab.</li>
+<li><code>ModeRegistry.effective_settings(mode_id, options)</code> baut die Einstellungen aus Config + Optionen + <code>--mode-set</code>, ohne <code>lobby_optionen</code>. Nur der Host ruft sie in <code>start_game()</code> auf; die Auswertung von <code>--mode-set</code> zieht aus <code>match.gd</code> hierher um und wirkt damit nur noch beim Host. Ist der bisherige Wert ein Text, gilt der Text unverändert (<code>scholle:donut</code>), sonst wie heute <code>str_to_var</code>.</li>
+<li>Moduswechsel und <code>host_game()</code> setzen die Optionen auf Standard; nach einem Match bleiben sie erhalten. Neue Spieler bekommen sie in <code>_register</code>.</li>
+</ul>
+<h4>Lobby-Oberfläche</h4>
+<p><code>main_menu.tscn</code>: neuer <code>HFlowContainer</code> <code>%ModusOptionen</code> unter <code>%ModusBeschreibung</code>. <code>main_menu.gd</code> baut die Felder nur bei Moduswechsel neu, sonst aktualisiert es die Werte. Clients sehen sie deaktiviert.</p>
+<h4>Scholle: Inseln statt fester Kreis</h4>
+<p>Neu: <code>modes/eisscholle/floe_layouts.gd</code> (<code>FloeLayouts.create(id, basis_radius, kern) → Dictionary</code>). <code>IceFloe.build(layout)</code> ersetzt <code>build(radius, core_radius)</code>.</p>
+<pre><code># Insel: Eis liegt zwischen hole und radius; hole..core bricht nie ab
+{"center": Vector2, "hole": 0.0, "core": 150.0, "radius": 400.0}
+# Segment: wie heute, zusätzlich "island": int</code></pre>
+<figure>
+<svg class="wide" viewBox="0 0 400 165" role="img" aria-labelledby="d2t">
+<title id="d2t">Die drei Schollen im Vergleich</title>
+<rect class="sea" x="4" y="4" width="122" height="122" rx="8"/><circle class="ice" cx="65" cy="65" r="50"/><circle class="core" cx="65" cy="65" r="20"/>
+<rect class="sea" x="139" y="4" width="122" height="122" rx="8"/><circle class="ice" cx="200" cy="65" r="54"/><circle class="core" cx="200" cy="65" r="32"/><circle class="sea" cx="200" cy="65" r="16"/>
+<rect class="sea" x="274" y="4" width="122" height="122" rx="8"/><circle class="core" cx="335" cy="65" r="14"/><circle class="ice" cx="374" cy="65" r="14"/><circle class="ice" cx="296" cy="65" r="14"/><circle class="ice" cx="354.5" cy="31" r="14"/><circle class="ice" cx="315.5" cy="31" r="14"/><circle class="ice" cx="354.5" cy="99" r="14"/><circle class="ice" cx="315.5" cy="99" r="14"/>
+<text class="b" x="65" y="150" text-anchor="middle">Klassisch</text><text class="b" x="200" y="150" text-anchor="middle">Donut</text><text class="b" x="335" y="150" text-anchor="middle">Treibeis (P. 2)</text>
+</svg>
+<figcaption>Dunkleres Eis = Kern, bleibt im Sudden Death stehen.</figcaption>
+</figure>
+<ul>
+<li><strong>Klassisch:</strong> R und Kern wie heute, gleiche Segmente, gleiche Startplätze.</li>
+<li><strong>Donut:</strong> <code>radius = R + 60</code>, <code>hole = 0,28 · radius</code>, <code>core = hole + 110</code>. Start in der Ringmitte. Das Loch ist Wasser; die vorhandene Fallprüfung wirkt unverändert. Kernring per <code>draw_arc</code> zeichnen.</li>
+<li>Neue Schnittstelle von <code>IceFloe</code>: <code>extent()</code> (größter Radius, für Kamera und Möwengrenze), <code>spawn_points(n)</code>, <code>bot_home(pos)</code>, <code>island_at(pos)</code>. <code>is_on_ice</code> und <code>segment_at</code> rechnen relativ zur Insel.</li>
+<li><code>prepare_round</code> bestimmt auf dem Host die Scholle („Zufall“ lost aus) und ruft <code>_reset_round.rpc(scholle_id)</code>; alle PCs bauen neu, passen die Kamera an und loggen <code>[Eisscholle] Scholle: donut</code>. Die Statuszeile nennt den Namen. <code>setup_mode</code> baut bis dahin „klassisch“, falls „zufall“ eingestellt ist.</li>
+<li><strong>Bots:</strong> <code>WalrusHerd.bot_home: Callable</code> liefert Mittelpunkt und Radius des sicheren Bereichs für eine Position; ungesetzt gelten <code>bot_center</code>/<code>bot_safe_radius</code> (Übungsplatz). Für den Donut ist das der nächste Punkt der Ringmitte – sonst liefen Bots ins Loch.</li>
+</ul>
+</section>
+
+<section id="stage-2" class="card">
+<h3>Paket 2 · Treibeis</h3>
+<h4>Layout und Drift</h4>
+<ul>
+<li>Sieben gleich große Inseln im Sechseck, <code>r = max(120, 0,32 · R)</code>. Die mittlere ist ganz Kern, die sechs äußeren sind je <em>ein</em> Vollkreis-Segment (per <code>draw_circle</code> zeichnen, nicht als Polygon).</li>
+<li>Spalt am Anfang 40 px, wächst mit 2 px/s bis höchstens 110 px. Werte als <code>treibeis_spalt_start</code>, <code>treibeis_drift</code>, <code>treibeis_spalt_max</code>; <code>extent()</code> nutzt den maximalen Spalt, damit die Kamera ruhig bleibt.</li>
+<li>Die Lage ist eine reine Funktion der Zeit: <code>floe.set_time(elapsed)</code> läuft auf Host und Clients am Anfang jedes Physik-Ticks.</li>
+</ul>
+<pre><code>var shift := minf(drift_speed * t, gap_max - gap_start)
+center = start_center + outward * shift   # mittlere Insel: outward = 0</code></pre>
+<ul>
+<li>Bis 6 Spieler: je einer gleichmäßig verteilt auf den Außeninseln; darüber reihum zwei pro Insel, ±40 px versetzt.</li>
+</ul>
+<h4>Mitgenommen werden</h4>
+<p>Reibung wirkt relativ zum Eis. Keine Positionssprünge, dafür eine Kraft in <code>walrus.gd</code>, direkt nach <code>_update_body_properties()</code>:</p>
+<pre><code>var ice_velocity := Vector2.ZERO   # setzt der Modus, Standard: ruhendes Eis
+apply_central_force(ice_velocity * linear_damp * mass)</code></pre>
+<p>Fische merken sich Insel + lokale Position (<code>island</code>, <code>local</code>; Insel −1 = Weltkoordinate) und bekommen daraus je Tick ihre <code>pos</code>. Die Fisch-RPC überträgt beides.</p>
+<h4>Springen</h4>
+<p>Nur auf Treibeis. Ein Sprint trägt aus dem Stand rechnerisch rund 170 px weit (520 px/s, 0,45 s, Dämpfung 1,5) – mehr als der größte Spalt.</p>
+<pre><code># _check_falls()
+if floe.jump_by_sprint and w.sprint_time &gt; 0.0:
+    continue   # in der Luft; ice_velocity ist hier null</code></pre>
+<h4>Abbrechen</h4>
+<ul>
+<li>Ab <code>schrumpfen_ab</code> versinkt alle <code>treibeis_abbruch_intervall=10.0</code> s eine ganze Außeninsel; im Sudden Death alle übrigen.</li>
+<li>Vorwarnung hier <code>treibeis_riss_vorwarnung=4.0</code> s: länger als der Sprint-Cooldown (3 s), damit jeder noch abspringen kann.</li>
+</ul>
+<h4>Uhr am Rundenende</h4>
+<p>Heute zählt der Client nach Rundenende bis zum Reset weiter. Neu: zuverlässige RPC <code>_stop_clock(end_elapsed)</code>; danach verwirft der Client verspätete <code>_mode_state</code>-Pakete bis zum nächsten <code>_reset_round</code>. Der Host setzt dabei <code>ice_velocity</code> aller Walrosse auf null.</p>
+</section>
+
+<section id="stage-3" class="card">
+<h3>Paket 3 · Zufallsevents</h3>
+<h4>Ablaufsteuerung</h4>
+<p>Neuer Knoten <code>Ereignisse</code> in <code>eisscholle.tscn</code> (<code>modes/eisscholle/events/event_director.gd</code>, Basisklasse <code>floe_event.gd</code>, je Event eine Datei). Der Modus ruft <code>tick(delta)</code> auf dem Host vor <code>_check_falls()</code> auf und <code>reset()</code> in <code>_reset_round</code>.</p>
+<pre><code>func _start_event(id: String, start: float, params: Dictionary)  # RPC, zuverlässig
+# jedes Event: Anzeige und Lage nur aus params und t = max(elapsed - start, 0)
+func can_start() -&gt; bool          # Host
+func make_params() -&gt; Dictionary  # Host: hier steckt der ganze Zufall
+func tick_host(t, delta)          # Wirkung, nur Host
+func duration() -&gt; float</code></pre>
+<ul>
+<li>Nächstes Event <code>event_intervall=20.0</code> ± <code>event_streuung=4.0</code> s nach Beginn des vorigen, erstes nach derselben Frist. Nie zwei zugleich; nicht zweimal dasselbe, solange ein anderes möglich ist.</li>
+<li>Nach <code>_finishing</code> keine Wirkung mehr. Ansage über <code>announcement</code>; Log <code>[Ereignis] &lt;id&gt; bei &lt;start&gt;</code> auf allen PCs.</li>
+<li>Config: <code>zufallsevents=true</code> (auch als Lobby-Häkchen), dazu <code>event_orca</code>, <code>event_schneesturm</code>, <code>event_robben</code> je <code>true/false</code>.</li>
+</ul>
+<h4>Die drei Events</h4>
+<div class="scroll"><table>
+<tr><th>Event</th><th>Vorwarnung</th><th>Wirkung (Host)</th><th>Anzeige</th></tr>
+<tr><td>Orca</td><td>2,5 s Rückenflosse am Rand</td><td>kreisförmiger Biss, Radius 75 px, um einen Randpunkt; nicht nach Beginn des Sudden Death</td><td>Flosse folgt der Insel, dann kurzer Sprung</td></tr>
+<tr><td>Schneesturm</td><td>1,5 s Einblenden</td><td>8 s Drift mit Zieltempo 90 px/s in eine Zufallsrichtung</td><td>Weiß außerhalb 170 px um das eigene Walross, weicher Rand, Flocken; für Möwen nur leicht</td></tr>
+<tr><td>Robbenparade</td><td>1,5 s Ansage</td><td>5 Robben auf gerader Bahn durch die Mitte, 130 px/s; Stoß 260, pro Walross höchstens alle 0,6 s</td><td>watscheln auf Eis, schwimmen im Wasser</td></tr>
+</table></div>
+<ul>
+<li><strong>Biss:</strong> <code>floe.edge_point(angle)</code> sucht von außen nach innen das erste Eis. Die zuverlässige RPC <code>_bite(island, local, radius)</code> ergänzt <code>bites</code> der Insel. <code>is_on_ice</code> prüft Kern → Bisse → Segmente; gezeichnet wird Segmente → Bisse (Wasserfarbe) → Kern. Der Kern bleibt unzerstörbar. Auf Treibeis beißt der Orca nur außen liegende Ränder an.</li>
+<li><strong>Wind</strong> in <code>walrus.gd</code>, neben <code>ice_velocity</code>; Anker hält dagegen, der Sudden Death macht ihn nicht stärker:</li>
+</ul>
+<pre><code>var wind := Vector2.ZERO  # Zieltempo in px/s
+apply_central_force(wind * ice_damp * friction_factor * mass)</code></pre>
+<ul>
+<li><strong>Robben</strong> sind keine Physik-Körper. Sie rufen <code>receive_push(dv, 0)</code> auf: ID 0 ändert den letzten Schubser nicht, ein vorheriger Rausschubser behält seinen Punkt.</li>
+<li>Sturm-Ebene mit <code>z_index</code> 15 (über Walrossen, unter Möwen). Neue Sounds: <code>orca</code>, <code>sturm</code>, <code>robbe</code>. <code>reset()</code> und Rundenende setzen <code>wind</code> auf null.</li>
+</ul>
+</section>
+
+<section id="stage-4" class="card">
+<h3>Paket 4 · Power-ups</h3>
+<h4>Walross und Herde (modusneutral)</h4>
+<div class="scroll"><table>
+<tr><th>Power-up</th><th>Umsetzung</th><th>Bit</th></tr>
+<tr><td>Hering</td><td><code>cry_cd = 0</code></td><td>–</td></tr>
+<tr><td>Blubber-Schicht</td><td><code>blubber_time = 8</code>; Masse ×2 in <code>_update_body_properties</code>. <code>receive_push</code> stößt mit Grundmasse, wirkt also halb</td><td>1024</td></tr>
+<tr><td>Spikes</td><td><code>spikes_time = 8</code>; direkte Steuerung, kein Ausrutschen, kein Wind, Sudden-Death-Glätte wirkungslos</td><td>2048</td></tr>
+<tr><td>Megafon</td><td><code>megaphone = true</code> bis zum nächsten Schrei oder Rundenende</td><td>4096</td></tr>
+</table></div>
+<p>Spikes ändern die Geschwindigkeit per Impuls. <code>linear_velocity</code> direkt zu setzen, könnte Stöße desselben Ticks überschreiben.</p>
+<pre><code># Spikes, wenn nicht Sprint/Brüllen/Anker:
+var target := dir.limit_length() * max_speed + ice_velocity
+var v := linear_velocity.move_toward(target, spikes_accel * delta)  # 1500
+apply_central_impulse((v - linear_velocity) * mass)
+# ersetzt die normale Beschleunigung; linear_damp = 0, keine ice_velocity-Kraft
+
+# walrus_herd.gd, _on_battle_cry_requested:
+var effective := 3 if w.consume_megaphone() else clampi(level, 1, 3)</code></pre>
+<p><code>effective</code> gilt für Druckwelle, Effekt, Statistik und Signal; die gemessene Lautstärke bleibt unverändert. Erneutes Einsammeln setzt die Dauer neu, verschiedene Power-ups wirken gleichzeitig. Die Bits gehen im vorhandenen Snapshot mit; <code>walrus_visual.gd</code> zeichnet Blubber-Ring, Zacken und Megafon.</p>
+<h4>Fische auf dem Eis</h4>
+<ul>
+<li>Neu: Knoten <code>PowerUps</code> in <code>eisscholle.tscn</code> mit <code>modes/eisscholle/power_ups.gd</code>: Verwaltung, RPCs und Zeichnen. Getrennt von den Möwenfischen.</li>
+<li>Host erzeugt alle <code>powerup_intervall=8.0</code> s einen zufälligen Typ, höchstens <code>powerup_max=3</code> gleichzeitig, Lebensdauer <code>powerup_lebensdauer=15.0</code> s.</li>
+<li><code>floe.random_ice_point(margin)</code>: nur heile Segmente und Kern, 40 px vom Rand; bevorzugt 120 px Abstand zu Walrossen. Nach 40 Fehlversuchen entfällt der Fisch. Er hängt an seiner Insel und verschwindet mit ihr.</li>
+<li>RPCs <code>_spawn_powerup(id, type, island, local)</code> und <code>_remove_powerup(id, taker_id)</code> (0 = verfallen). In Reichweite mehrerer Walrosse gewinnt das nächste; Reichweite 40 px wie beim Möwenfisch.</li>
+<li>Erkennbar an Farbe <em>und</em> Buchstabe (H, B, S, M) mit leuchtendem Rand. Einsammeln: <code>RingEffect</code>, Sound <code>powerup</code>, Log <code>[Power-up]</code> auf allen PCs. Eigene aktive Boni stehen in <code>get_status_text()</code>.</li>
+<li>Config: <code>powerups=true</code> (auch als Lobby-Häkchen), dazu <code>powerup_hering</code>, <code>powerup_blubber</code>, <code>powerup_spikes</code>, <code>powerup_megafon</code> je <code>true/false</code> und <code>powerup_dauer=8.0</code>.</li>
+</ul>
+</section>
+</section>
+
+<section id="entscheidungen">
+<h2>Offene Entscheidungen</h2>
+<p>Ohne Antwort im Pull Request gilt die Empfehlung.</p>
+<div class="q"><h3>1 · Wie fein wird geschaltet?</h3>
+<p><strong>A:</strong> Lobby hat zwei Häkchen (Events, Power-ups), einzelne Typen schaltet <code>spielmodi.cfg</code>. Schlank, aber einzelne Typen brauchen einen Neustart.</p>
+<p><strong>B:</strong> Alle sieben Typen einzeln in der Lobby. Flexibel, aber die Lobby ist mit Mikrofon-Bereich schon voll.</p>
+<p><strong>Empfehlung: A.</strong> Dank deklarierter Optionen ist B später nur ein Config-Eintrag.</p></div>
+<div class="q"><h3>2 · Wann lost „Zufall“?</h3>
+<p><strong>A:</strong> jede Runde neu – mehr Abwechslung. <strong>B:</strong> einmal pro Match – berechenbarer.</p>
+<p><strong>Empfehlung: A.</strong></p></div>
+<div class="q"><h3>3 · Was ist voreingestellt?</h3>
+<p><strong>A:</strong> Klassische Scholle, Events und Power-ups an – Neues ist sofort sichtbar, der gewohnte Ablauf ändert sich. <strong>B:</strong> alles aus – wie bisher, aber leicht zu übersehen.</p>
+<p><strong>Empfehlung: A.</strong></p></div>
+</section>
+
+<section id="risiken">
+<h2>Risiken</h2>
+<div class="scroll"><table>
+<tr><th>Risiko</th><th>Umgang</th></tr>
+<tr><td>Clients bauen eine andere Scholle</td><td>Einstellungen und Schollen-ID kommen vom Host; Layouts enthalten keinen Zufall.</td></tr>
+<tr><td>Drift ruckelt beim Zeitabgleich</td><td>2 px/s bei 20 Abgleichen/s: Abweichung weit unter einem Pixel.</td></tr>
+<tr><td>Sprung zu leicht oder zu schwer</td><td>Alle Spaltmaße in der Config; Test sichert Sprungweite &gt; maximaler Spalt.</td></tr>
+<tr><td>Spikes oder Sturm zu stark</td><td>Werte als <code>@export</code> bzw. Config; Anker und Spikes wirken gegen den Sturm.</td></tr>
+<tr><td>Sturm lässt sich durch manipulierte Clients umgehen</td><td>Akzeptiert: Sicht ist reine Anzeige, Regeln bleiben beim Host (LAN-Party).</td></tr>
+<tr><td>Orca löst auf dem Kern eine Sackgasse aus</td><td>Kern ist unbeißbar, im Sudden Death kein Orca.</td></tr>
+<tr><td>Lobby passt nicht mehr in 720 px Höhe</td><td>Optionen in einer umbrechenden Zeile; Screenshot der Lobby in Paket 1 und 4 prüfen.</td></tr>
+<tr><td>Gemischte Versionen im LAN</td><td><code>PROTOCOL_VERSION</code> je Paket erhöhen.</td></tr>
+</table></div>
+</section>
+
+<section id="tests">
+<h2>Tests</h2>
+<p>Headless-Skripte nach dem Muster von <code>tests/test_mikrofon.gd</code>: vorher <code>--headless --import</code>, Autoloads über <code>root.get_node</code>, Skripte mit Autoload-Bezug erst nach einem Frame per <code>load()</code>. Exit-Code 1 bei Fehlern. Der bestehende Mikrofon-Test bleibt grün.</p>
+<div class="scroll"><table>
+<tr><th>Akzeptanzkriterium</th><th>Nachweis</th></tr>
+<tr><td>Alle 3 Schollen spielbar und in der Lobby wählbar</td><td><code>test_lobby_optionen.gd</code> (P1): Standardwerte, ungültige Werte abgelehnt, effektive Einstellungen, Text-Override.<br><code>test_schollen.gd</code> (P1, P2): klassische Segmente und Startplätze wie zuvor, Donut-Loch ist Wasser, Startplätze für 2–12 Spieler auf Eis und überlappungsfrei, Kern übersteht Sudden Death; Treibeis: Lage zu t = 0/35/90 s, Spalt ≤ 110 px. Sprung: echtes Walross überquert mit Sprint den größten Spalt, ohne Sprint fällt es.</td></tr>
+<tr><td>Events und Power-ups abschaltbar</td><td><code>test_ereignisse.gd</code> (P3), <code>test_powerups.gd</code> (P4): Schalter aus → über 90 s simulierte Zeit nichts erzeugt; einzelner Typ aus → erscheint nie. Außerdem Abstand 16–24 s, Biss verschont Kern, Wind verschwindet nach Reset, Robbe lässt letzten Schubser stehen; alle vier Wirkungen samt Ablauf nach 8 s, Megafon genau einmal, Stoß auf Spikes-Walross geht im selben Tick nicht verloren.</td></tr>
+<tr><td>Host-autoritativ und synchron</td><td>Zwei <code>IceFloe</code> mit gleicher Aktionsfolge liefern auf einem Raster identisches <code>is_on_ice</code>. Pro Paket: Host + 2 Clients mit <code>--bot --headless</code>, Logzeilen <code>[Eisscholle]</code>/<code>[Ereignis]</code>/<code>[Power-up]</code> auf allen drei gleich, keine Skriptfehler. Ein Client mit abweichendem <code>--mode-set</code> folgt trotzdem dem Host. Einmal mit Fenster: Screenshots von Host und Client vergleichen.</td></tr>
+</table></div>
+<pre><code>Godot --headless --path . -- --name=Horst --host --autostart=3 --bot \
+  --mode-set=scholle:treibeis,event_intervall:6.0,siege_fuer_match:2 --quit=120</code></pre>
+</section>
+
+<section id="reihenfolge">
+<h2>Umsetzungsreihenfolge</h2>
+<ol>
+<li><a href="#stage-1">Paket 1</a>: Optionen deklarieren und übertragen → Lobby-Felder → Insel-Modell ohne Verhaltensänderung → Donut und Zufall → Bot-Heimatpunkt → Tests.</li>
+<li><a href="#stage-2">Paket 2</a>: Zeitfunktion und Layout → <code>ice_velocity</code> und Fische → Springen → Abbruch und Uhr → Tests.</li>
+<li><a href="#stage-3">Paket 3</a>: Ablaufsteuerung und Schalter → Robben → Schneesturm mit Wind → Orca mit Bissen → Sounds, Tests.</li>
+<li><a href="#stage-4">Paket 4</a>: Walross-Boni und Bits → Fische und Schalter → Anzeige und Sound → Tests.</li>
+<li>In jedem Paket zuletzt: README, Config-Kommentare, Protokollversion, Drei-Instanzen-Lauf.</li>
+</ol>
+</section>
+
+</main>
+</body>
+</html>
