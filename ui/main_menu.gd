@@ -4,7 +4,8 @@ extends Control
 ## Drei „Seiten“ in einer Szene:
 ## - StartSeite: Name eingeben, Walross gestalten, hosten, Spiel suchen oder
 ##   per IP beitreten
-## - LobbySeite: Spielerliste, Modus-Auswahl, Start (nur Host)
+## - LobbySeite: Spielerliste, Modus-Auswahl, Start (nur Host); ab einem
+##   gewerteten Match außerdem „Siegerehrung starten“ und „Neuer Abend“ (nur Host)
 ## - WalrossSeite: „Mein Walross“ gestalten (Skin, Stimme, Foto), mit Vorschau.
 ##   Zwei Eingänge (StartSeite und LobbySeite); „Fertig“ führt zurück in die
 ##   Lobby, wenn man verbunden ist, sonst ins Hauptmenü.
@@ -14,6 +15,8 @@ extends Control
 
 ## Szene, die den Match-Ablauf steuert (lädt dann den Modus).
 const MATCH_SCENE := "res://core/match/match.tscn"
+## Siegerehrung (Abend-Wertung, siehe core/evening.gd).
+const CEREMONY_SCENE := "res://ui/award_ceremony.tscn"
 ## Mindestens so viele Spieler braucht ein Match.
 const MIN_PLAYERS := 2
 
@@ -25,6 +28,8 @@ var _autostart_delay := 0.0
 ## (nicht nochmal, wenn man nach einem Match zurückkommt).
 static var _dev_args_done := false
 var _walrus_page: WalrusPage
+## Rückfrage vor „Neuer Abend“.
+var _new_evening_dialog: ConfirmationDialog
 ## Für welchen Modus die Felder in %ModusOptionen gebaut sind.
 var _options_mode_id := ""
 ## Options-Schlüssel → Eingabefeld (OptionButton oder CheckBox)
@@ -44,6 +49,16 @@ func _ready() -> void:
 	%ModusAuswahl.item_selected.connect(_on_mode_selected)
 	%WalrossKnopf.pressed.connect(_show_walrus_page)
 	%WalrossStartKnopf.pressed.connect(_show_walrus_page)
+	%EhrungKnopf.pressed.connect(_on_ceremony_pressed)
+	%NeuerAbendKnopf.pressed.connect(_on_new_evening_pressed)
+	_new_evening_dialog = ConfirmationDialog.new()
+	_new_evening_dialog.title = "Neuer Abend"
+	_new_evening_dialog.dialog_text = "Wirklich einen neuen Abend beginnen?
+Alle Siege, Punkte und Preise dieses Abends werden gelöscht."
+	_new_evening_dialog.ok_button_text = "Ja, neuer Abend"
+	_new_evening_dialog.cancel_button_text = "Abbrechen"
+	_new_evening_dialog.confirmed.connect(_on_new_evening_confirmed)
+	add_child(_new_evening_dialog)
 
 	Network.players_changed.connect(_update_lobby)
 	Network.lobby_changed.connect(_update_lobby)
@@ -51,6 +66,8 @@ func _ready() -> void:
 	Network.connection_failed.connect(_on_connection_failed)
 	Network.disconnected.connect(_on_disconnected)
 	Network.game_started.connect(_on_game_started)
+	Evening.ceremony_started.connect(_on_ceremony_started)
+	Evening.changed.connect(_update_lobby)
 	LanDiscovery.hosts_changed.connect(_update_game_list)
 	Extras.changed.connect(func(_id, _key): _update_lobby())
 	Extras.transfer_changed.connect(_update_lobby)
@@ -265,6 +282,11 @@ func _update_lobby() -> void:
 		if loading > 0:
 			%StartKnopf.text += "  (Extras laden noch bei %d Spieler%s)" % [loading, "n" if loading > 1 else ""]
 
+	# Abend-Wertung: nur der Host, ab einem gewerteten Match
+	%AbendZeile.visible = Network.is_host() and Evening.match_count > 0
+	%AbendText.text = "Heute Abend: %d gewertete%s Match%s" % [Evening.match_count,
+		"s" if Evening.match_count == 1 else "", "" if Evening.match_count == 1 else "es"]
+
 	if Network.is_host() and _autostart_players > 0 and Network.players.size() >= _autostart_players:
 		_autostart_players = 0
 		_autostart()
@@ -344,6 +366,23 @@ func _on_leave_pressed() -> void:
 	Network.leave()
 	_show_start()
 	_set_connecting(false)
+
+
+func _on_ceremony_pressed() -> void:
+	Evening.start_ceremony()
+
+
+func _on_new_evening_pressed() -> void:
+	_new_evening_dialog.popup_centered()
+
+
+func _on_new_evening_confirmed() -> void:
+	Evening.reset()
+
+
+func _on_ceremony_started() -> void:
+	print("[Lobby] Siegerehrung startet")
+	get_tree().change_scene_to_file(CEREMONY_SCENE)
 
 
 func _on_game_started(mode_id: String) -> void:

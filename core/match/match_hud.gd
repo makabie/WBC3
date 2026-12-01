@@ -6,7 +6,7 @@ extends CanvasLayer
 ## - Mitte: große Meldungen (Countdown, Rundensieger)
 ## - oberes Drittel: Ansager-Rufe (gespeist von Announcer.line_started)
 ## - unten: eigene Fähigkeiten mit Abklingzeiten
-## - Matchende: Endbildschirm mit Statistik
+## - Matchende: Endbildschirm mit Statistik (Host: zur Lobby / Siegerehrung)
 ## - Esc: Match verlassen (zweimal drücken)
 ##
 ## Die Oberfläche wird hier im Code gebaut, damit alles an einer Stelle steht.
@@ -140,10 +140,20 @@ func show_match_end(winner_id: int, scores: Dictionary) -> void:
 	box.add_child(grid)
 
 	if Network.is_host():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
 		var button := Button.new()
 		button.text = "Zurück zur Lobby"
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(func(): _match.back_to_lobby())
-		box.add_child(button)
+		row.add_child(button)
+		var ceremony := Button.new()
+		ceremony.name = "EhrungKnopf"
+		ceremony.text = "Siegerehrung starten"
+		ceremony.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ceremony.pressed.connect(func(): _match.start_ceremony())
+		row.add_child(ceremony)
+		box.add_child(row)
 		button.grab_focus.call_deferred()
 	else:
 		box.add_child(_make_label("Der Host bringt euch gleich zurück in die Lobby …", 16, Color(0.8, 0.9, 1)))

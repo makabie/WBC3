@@ -2,7 +2,7 @@ extends Node
 ## Statistik eines Matches (Autoload „Stats“).
 ##
 ## Der Host zählt mit, am Matchende bekommen alle PCs eine Kopie.
-## Wird später für die Siegerehrung genutzt.
+## Am Matchende addiert Evening die Werte zur Abend-Wertung (Siegerehrung).
 ##
 ## Werte pro Spieler:
 ##   rausschubser       – wie oft man jemanden ins Wasser befördert hat
@@ -11,6 +11,7 @@ extends Node
 ##   battle_cries       – Anzahl Battle Cries
 ##   lautester_schrei   – lautester Mikrofon-Schrei in dB (-100 = nie per Mikro)
 ##   urschreie          – Battle Cries der Stufe 3
+##   fische             – als Geister-Möwe abgeworfene Fische
 
 signal changed
 
@@ -21,6 +22,7 @@ const DEFAULTS := {
 	"battle_cries": 0,
 	"urschreie": 0,
 	"lautester_schrei": -100.0,
+	"fische": 0,
 }
 
 ## Peer-ID → { Wertname: Zahl }

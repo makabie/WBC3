@@ -271,6 +271,7 @@ func _update_gulls(delta: float) -> void:
 		if input["sprint"] and gull["cooldown"] <= 0.0:
 			gull["cooldown"] = float(get_setting("moewe_fisch_cooldown", 10.0))
 			_spawn_fish.rpc(_next_fish_id, gull["pos"], id)
+			Stats.add(id, "fische")
 			_next_fish_id += 1
 
 
