@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan #31 – Bauchrutsch-Rennen</title>
+<style>
+:root { color-scheme:light dark; --bg:#f7f9fc; --fg:#1b2533; --muted:#55657a; --card:#ffffff; --line:#d3dde8; --accent:#0b63b0; --soft:#e4effa; --code:#eef2f7; --ask:#fdf1dc; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0f1620; --fg:#e3eaf3; --muted:#9fb0c4; --card:#172130; --line:#2c3b4f; --accent:#7cbcf5; --soft:#1c3048; --code:#111a26; --ask:#392e18; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; overflow-wrap:break-word; }
+main { max-width:820px; margin:0 auto; padding:24px 18px 80px; }
+header { padding:44px 0 12px; }
+h1 { font-size:clamp(1.8rem,6vw,2.6rem); line-height:1.15; margin:0 0 14px; }
+h2 { font-size:1.5rem; line-height:1.25; margin:0 0 14px; }
+h3 { font-size:1.2rem; line-height:1.3; margin:0 0 8px; }
+h4 { font-size:1rem; margin:24px 0 4px; color:var(--accent); }
+.lead { font-size:1.15rem; color:var(--muted); }
+main > section { margin-top:60px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin:22px 0; }
+.ask { background:var(--ask); border-radius:12px; padding:18px 20px; margin:18px 0; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; font-size:.84rem; line-height:1.5; }
+code { font-family:ui-monospace,Consolas,monospace; font-size:.9em; overflow-wrap:anywhere; }
+pre code { font-size:1em; overflow-wrap:normal; }
+.scroll { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-size:.94rem; }
+th,td { text-align:left; vertical-align:top; padding:9px 8px; border-bottom:1px solid var(--line); min-width:88px; }
+figure { margin:24px 0; }
+figcaption { color:var(--muted); font-size:.9rem; text-align:center; }
+svg { display:block; width:100%; max-width:460px; height:auto; margin:0 auto 10px; }
+svg text { font-family:system-ui,sans-serif; fill:var(--fg); font-size:13px; }
+svg .m { fill:var(--muted); font-size:12px; }
+svg .b { font-weight:700; }
+svg .box { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+svg .new { fill:var(--soft); stroke:var(--accent); stroke-width:1.5; }
+svg .a { stroke:var(--accent); stroke-width:2; fill:none; }
+svg .h { fill:var(--accent); }
+svg .edge { fill:none; stroke:var(--line); stroke-width:34; stroke-linejoin:round; }
+svg .lane { fill:none; stroke:var(--soft); stroke-width:28; stroke-linejoin:round; }
+svg .d { stroke:var(--accent); stroke-width:1.5; stroke-dasharray:5 4; fill:none; }
+li { margin:5px 0; }
+a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+<h1>Walross-Kart: das Bauchrutsch-Rennen</h1>
+<p class="lead">2–12 Spieler bekommen einen Renn-Modus: auf dem Bauch um die Wette über Eis, an Eisbergen vorbei und durch Fischschwärme – und wer von hinten brüllt, bremst die Vorderen aus.</p>
+</header>
+
+<section id="problem">
+<h2>1. Problem</h2>
+<ul>
+<li><strong>Es gibt nur einen Modus.</strong> <code>config/spielmodi.cfg</code> enthält allein <code>[eisscholle]</code>. <code>walrus.gd</code> nennt sich zwar „modusneutral (für Eisscholle, Arena, Rennen …)“, ein Rennen gibt es aber nicht: keine Strecke, keine Wände, keine Rundenzählung, keine mitfahrende Kamera.</li>
+<li><strong>Der Battle Cry wirkt im Rennen verkehrt herum.</strong> <code>WalrusHerd._resolve_cries()</code> stößt alle vom Schreier <em>weg</em>. Wer von hinten brüllt, schiebt den Vordermann also an. Zugleich verliert der Schreier selbst fast alles Tempo: <code>start_roar()</code> rechnet <code>linear_velocity *= 0.2</code> und sperrt 0,5 s die Steuerung.</li>
+<li><strong>Wer im Wasser liegt, bleibt draußen.</strong> <code>fall_into_water()</code> hat kein Gegenstück; ein Rennen braucht die Rückkehr auf die Strecke.</li>
+<li><strong>Bots können kein Rennen fahren.</strong> <code>_bot_input()</code> jagt das nächste Walross.</li>
+</ul>
+</section>
+
+<section id="ansatz">
+<h2>2. Ansatz</h2>
+<p>Der Modus liegt in <code>modes/rennen/</code>, erbt von <code>GameMode</code> und nutzt die <code>WalrusHerd</code>: Skin, Foto, Stimme, Sprint, Hieb und Anker kommen damit von selbst. Eine Strecke ist reine <strong>Daten</strong> – eine geschlossene Mittellinie mit Breite. Daraus entstehen auf jedem PC dasselbe Bild und auf dem Host die Wände. Der Host misst für jedes Walross den Weg entlang dieser Linie; daraus folgen Umlauf, Platz, Ziel und „wer ist vor wem“. Der Kern bekommt nur wenige Haken, deren Standard das heutige Verhalten ist.</p>
+<p><strong>Regeln:</strong> Ein Rennen ist eine Match-Runde. Standard 3 Umläufe, gut eine Minute. Punkte für die ersten vier Plätze: 5, 3, 2, 1. Nach dem ersten Zieleinlauf bleiben 25 s, spätestens nach 180 s ist Schluss. Wer 3 Rennen gewinnt, gewinnt das Match (höchstens 5 Rennen). Strecken und Gestaltung sind eigene Entwürfe.</p>
+
+<figure>
+<svg viewBox="0 0 360 500" role="img" aria-label="Datenfluss: Eingabe, Host rechnet Physik und Rennstand, alle PCs zeigen an">
+  <rect class="box" x="20" y="10" width="320" height="50" rx="8"/>
+  <text class="b" x="180" y="31" text-anchor="middle">Jeder PC: InputSync</text>
+  <text class="m" x="180" y="49" text-anchor="middle">Tasten und Battle Cry, unverändert</text>
+  <path class="a" d="M180 60 V88"/><path class="h" d="M174 86 L186 86 L180 96 Z"/>
+
+  <rect class="new" x="20" y="96" width="320" height="196" rx="8"/>
+  <text class="b" x="180" y="120" text-anchor="middle">Host: rennen.gd, jeder Physik-Tick</text>
+  <text x="40" y="148">1  Herde bewegt die Walrosse</text>
+  <text x="40" y="172">2  RaceTrack: Ort → Weg entlang der Linie</text>
+  <text x="40" y="196">3  RaceProgress: Umlauf, Platz, Ziel</text>
+  <text x="40" y="220">4  Hindernisse: Wasser, Fische, Blankeis</text>
+  <text x="40" y="244">5  Schrei → bremst, wer vor mir ist</text>
+  <text x="40" y="268">6  Rennen vorbei? → round_finished</text>
+  <path class="a" d="M90 292 V384"/><path class="h" d="M84 382 L96 382 L90 392 Z"/>
+  <path class="a" d="M270 292 V384"/><path class="h" d="M264 382 L276 382 L270 392 Z"/>
+  <text class="m" x="100" y="324">60×/s wie heute:</text>
+  <text class="m" x="100" y="342">Ort, Blick,</text>
+  <text class="m" x="100" y="360">Zustand</text>
+  <text class="m" x="280" y="324">10×/s:</text>
+  <text class="m" x="280" y="342">Zeit und</text>
+  <text class="m" x="280" y="360">Wege</text>
+
+  <rect class="box" x="20" y="392" width="320" height="68" rx="8"/>
+  <text class="b" x="180" y="414" text-anchor="middle">Alle PCs: nur anzeigen</text>
+  <text class="m" x="180" y="432" text-anchor="middle">Strecke und Fische aus Daten + Zeit,</text>
+  <text class="m" x="180" y="449" text-anchor="middle">Kamera am eigenen Walross, Minikarte</text>
+  <text class="m" x="180" y="486" text-anchor="middle">Blau hinterlegt = neu</text>
+</svg>
+</figure>
+
+<p>Drei Arbeitspakete, nacheinander, jedes ein Pull Request und für sich spielbar: <a href="#rennen">Rennen</a> → <a href="#schrei-bremse">Schrei-Bremse</a> → <a href="#hindernisse">Hindernisse und Strecken</a>.</p>
+</section>
+
+<section id="aenderungen">
+<h2>3. Änderungen je Bereich</h2>
+<p><strong>Gilt für jedes Paket:</strong></p>
+<ul>
+<li>Es gibt keine AGENTS.md, CLAUDE.md oder ADRs. Maßgeblich sind README Abschnitt 12 und der Code-Stil: deutsche Kommentare, Zahlen in <code>spielmodi.cfg</code>, gezeichnete Grafik.</li>
+<li><code>PROTOCOL_VERSION</code> um einen Schritt erhöhen, vom dann aktuellen Stand aus (heute <code>"0.7"</code>; andere Pläne zählen parallel weiter).</li>
+<li>README nachziehen: Regeln als neuer Abschnitt „6c“ (6b ist laut Plan zu #30 die Arena, die Nummern bleiben so stehen), dazu Abschnitte 7, 10 und 11.</li>
+<li>Neue Sounds am Ende von <code>tools/platzhalter_sounds.py</code> und nur mit <code>tone()</code>: ohne <code>noise()</code> verschieben sie die Zufallsfolge anderer Branches nicht. Namensliste in <code>sfx.gd</code> ergänzen.</li>
+<li>Keine neuen Ansager-Schlüssel (bräuchten Piper-Aufnahmen). Große Texte über <code>announcement</code>; „Urschrei!“ kommt über die Herde von selbst.</li>
+<li>Vor den Tests <code>--headless --import</code>; neue <code>.uid</code>- und <code>.import</code>-Dateien einchecken.</li>
+</ul>
+
+<section class="card" id="rennen">
+<h3>Paket 1: Spielbares Rennen</h3>
+<p>Eine Strecke nur mit Schneewänden, vollständiger Rennablauf. Der Battle Cry wirkt hier noch wie bisher.</p>
+
+<h4>Kern: Walross und Herde</h4>
+<pre><code># walrus.gd – Host: sofort an einen Ort setzen, Tempo null
+func place_at(pos: Vector2, new_facing: float) -&gt; void
+    # position und facing setzen, linear_velocity = 0 und
+    # PhysicsServer2D.body_set_state(get_rid(), BODY_STATE_TRANSFORM, ...)
+
+# walrus_herd.gd – optional: fährt statt der Jagd-Logik
+var bot_driver: Callable   # func(w: Walrus) -&gt; Dictionary (Eingabe)
+# in _bot_input(), direkt nach der Prüfung auf „ausgeschieden“:
+if bot_driver.is_valid():
+    return bot_driver.call(me)</code></pre>
+<p>Kommt vorher der Haken <code>bot_extra</code> aus Plan #30, läuft dessen Nachbearbeitung auch über das Ergebnis von <code>bot_driver</code>.</p>
+
+<h4>Dateien in modes/rennen/</h4>
+<div class="scroll"><table>
+<thead><tr><th>Datei</th><th>Aufgabe</th></tr></thead>
+<tbody>
+<tr><td><code>rennen.tscn/.gd</code></td><td>GameMode: Ablauf, RPCs, Kamera, Statustext. Knoten <code>Strecke, Herde, Kamera, Anzeige/Minikarte</code></td></tr>
+<tr><td><code>race_tracks.gd</code></td><td>Klasse <code>RaceTracks</code>, nur Daten (wie <code>FloeLayouts</code>): Kontrollpunkte, Breite, Name. Kein Zufall</td></tr>
+<tr><td><code>race_track.gd</code></td><td>Klasse <code>RaceTrack</code>: Linie, Abfragen, Zeichnung; auf dem Host die Wände</td></tr>
+<tr><td><code>race_progress.gd</code></td><td>Klasse <code>RaceProgress</code>: reine Logik für Weg, Umlauf, Platz – ohne Szene testbar</td></tr>
+<tr><td><code>minimap.gd</code></td><td>Control in einem <code>CanvasLayer</code>: Linie und farbige Punkte unten rechts, das eigene größer</td></tr>
+</tbody></table></div>
+
+<h4>Strecke</h4>
+<pre><code>func build(def: Dictionary) -&gt; void         # Catmull-Rom, geschlossen, alle 20 px ein Punkt
+var length: float
+func point_at(s: float) -&gt; Vector2          # s läuft im Kreis (0 … length)
+func tangent_at(s: float) -&gt; Vector2
+func project(pos: Vector2, hint_s: float) -&gt; Dictionary   # {"s", "lateral"}
+func grid_positions(count: int) -&gt; Array[Vector2]         # Startaufstellung
+func parking_positions(count: int) -&gt; Array[Vector2]      # Zielscholle</code></pre>
+<ul>
+<li><code>project</code> sucht nur ±240 px um den letzten Weg (<code>hint_s</code>); <code>hint_s &lt; 0</code> heißt: überall suchen. So kann niemand zu einem Streckenteil nebenan „springen“.</li>
+<li><strong>Gletscherring</strong> (rund 6800 px, 320 px breit), Kontrollpunkte in Fahrtrichtung: <code>(300,650) (900,650) (1300,250) (1250,-300) (800,-600) (200,-420) (-300,-620) (-900,-600) (-1300,-200) (-1300,300) (-900,650) (-300,650)</code>. Startlinie bei <code>s = 0</code>, also (300,650); die Gerade davor trägt die Startaufstellung (zwei Spalten, 70 px Reihenabstand, bis 12 Plätze).</li>
+<li>Wände: ein <code>StaticBody2D</code> mit 40 px dicken, konvexen Stücken (je 60 px lang) an beiden Rändern, Reibung 0,05 und Abprall 0,3 wie das Walross. Nur auf dem Host; Clients rechnen keine Physik.</li>
+<li>Sicherheitsnetz: Ist <code>|lateral|</code> größer als halbe Breite + 30 px, setzt <code>place_at</code> das Walross auf die Mittellinie zurück.</li>
+</ul>
+
+<h4>Ablauf (Host)</h4>
+<ul>
+<li><code>prepare_round</code>: Strecke bei allen bauen (<code>_reset_round</code>-RPC), Startplätze im ersten Rennen ausgelost, danach umgekehrte Reihenfolge des letzten Rennens. <code>herd.spawn_walruses(starts, far_point)</code> mit einem weit entfernten Punkt in Fahrtrichtung, damit alle parallel schauen. Danach je Walross <code>acceleration</code>, <code>max_speed</code>, <code>friction_factor</code> und <code>sprint_hit_push</code> aus der Config setzen.</li>
+<li>Weg je Walross: Startwert negativ (Abstand bis zur Linie); pro Tick kommt die Änderung von <code>s</code> dazu, kürzester Weg im Kreis. Rückwärtsfahren zieht ab – Hin und Her über die Linie bringt nichts. Umlauf = <code>clampi(floori(weg / length) + 1, 1, umlaeufe)</code>, Ziel bei <code>weg ≥ umlaeufe · length</code>.</li>
+<li>Reihenfolge: erst Walrosse im Ziel nach Platz, dann nach Weg. Im selben Tick im Ziel: größerer Überschuss, dann kleinere Peer-ID.</li>
+<li>Zieleinlauf: <code>points_awarded</code> nach Platz, Steuerung aus und per <code>place_at</code> auf die Zielscholle neben der Startgeraden, außerhalb der Wand. Die Kamera dieses Spielers folgt danach dem Besten, der noch fährt.</li>
+<li>Ende: alle verbundenen Spieler im Ziel, Nachlauf oder Zeitlimit abgelaufen. Sieger = Platz 1. Ist niemand im Ziel, gewinnt der Führende und bekommt die Punkte für Platz 1; sonst gehen Walrosse ohne Zieleinlauf leer aus. Dann Uhr anhalten (Muster <code>_stop_clock</code>, späte Pakete verwerfen), Steuerung aus, <code>round_finished</code>.</li>
+<li>Verlässt jemand das Match: aus der Wertung nehmen, <code>fall_into_water()</code>, Ende prüfen. Alte Timer wie in der Eisscholle über ein Rundentoken entwerten.</li>
+<li>„Letzter Umlauf!“ per <code>announcement</code>, einmal je Rennen, sobald der Erste ihn beginnt.</li>
+<li>RPCs: <code>_reset_round</code>, <code>_finished(peer_id, place, time)</code>, <code>_stop_clock</code> zuverlässig; <code>_race_state(elapsed, data)</code> unzuverlässig, 10×/s, je Spieler Index und Weg.</li>
+</ul>
+
+<h4>Anzeige und Bots</h4>
+<ul>
+<li>Kamera: eigenes Walross plus Vorausblick (<code>velocity_estimate · 0,35</code>, höchstens 180 px), sanft nachgezogen, Bildhöhe 900 px Welt, keine Drehung.</li>
+<li>Statustext: „Platz 2/5 · Umlauf 1/3 · 0:24“, bei deutlichem Rückwärtsfahren „Falsche Richtung!“. Das Wort „Runde“ bleibt der Match-Runde oben links vorbehalten.</li>
+<li>Bots steuern auf den Mittellinien-Punkt 220 px voraus, mit kleinem seitlichem Versatz je Spieler, und sprinten ab und zu auf Geraden. Der Fahrer braucht nur Strecke und Walross-Ort, damit er auch für <code>--bot</code> auf Clients geht.</li>
+<li>Test-Argument <code>--modus=rennen</code> in <code>main_menu.gd</code> (<code>_handle_dev_args</code>: nach dem Hosten <code>Network.set_lobby_mode</code>), falls es aus Paket 1 von #30 noch nicht da ist.</li>
+</ul>
+<pre><code>[rennen]
+name="Bauchrutsch-Rennen"
+beschreibung="Auf dem Bauch um die Wette: Wer zuerst im Ziel ist, gewinnt das Rennen."
+szene="res://modes/rennen/rennen.tscn"
+lobby_optionen=[{"key": "umlaeufe", "name": "Umläufe", "werte": {"2": "2", "3": "3", "5": "5"}}]
+umlaeufe="3"
+siege_fuer_match=3
+max_runden=5
+punkte_plaetze=[5, 3, 2, 1]
+nachlauf=25.0
+zeitlimit=180.0
+; Fahrwerte: zusammen ergeben sie rund 400 px/s Reisetempo
+beschleunigung=640.0
+tempo=320.0
+reibung=0.6
+; Rammen im Sprint (Eisscholle: 600), sonst ist Auffahren ein Geschenk
+sprint_stoss=300.0</code></pre>
+<p>Der Abschnitt steht <em>hinter</em> <code>[eisscholle]</code>: Der erste Modus der Datei ist die Voreinstellung. Die Beispiel-ID in README Abschnitt 12 darf nicht <code>rennen</code> heißen (Plan #30 wollte das): dort <code>beispiel</code> verwenden.</p>
+</section>
+
+<section class="card" id="schrei-bremse">
+<h3>Paket 2: Der Schrei von hinten bremst</h3>
+<figure>
+<svg viewBox="0 0 360 170" role="img" aria-label="Wer vor dem Schreier in Reichweite ist, wird gebremst; wer dahinter oder außer Reichweite ist, nicht">
+  <path class="edge" d="M-10 85 H370"/>
+  <path class="lane" d="M-10 85 H370"/>
+  <path class="d" d="M130 45 V128 M280 45 V128"/>
+  <circle class="box" cx="60" cy="85" r="10"/>
+  <circle class="h" cx="130" cy="85" r="11"/>
+  <circle class="new" cx="205" cy="85" r="10"/>
+  <circle class="new" cx="255" cy="85" r="10"/>
+  <circle class="box" cx="325" cy="85" r="10"/>
+  <text class="b" x="130" y="34" text-anchor="middle">brüllt</text>
+  <text class="b" x="230" y="64" text-anchor="middle">gebremst</text>
+  <text class="m" x="60" y="122" text-anchor="middle">dahinter:</text>
+  <text class="m" x="60" y="138" text-anchor="middle">nichts</text>
+  <text class="m" x="325" y="122" text-anchor="middle">zu weit:</text>
+  <text class="m" x="325" y="138" text-anchor="middle">nichts</text>
+  <text class="m" x="205" y="150" text-anchor="middle">Reichweite je Stufe</text>
+  <path class="a" d="M130 132 H272"/><path class="h" d="M270 126 L270 138 L280 132 Z"/>
+</svg>
+<figcaption>Fahrtrichtung nach rechts. „Vor mir“ misst der Weg entlang der Strecke, nicht die Blickrichtung.</figcaption>
+</figure>
+
+<h4>Kern: zwei Haken und ein Zustand</h4>
+<pre><code># heute, walrus_herd.gd: _resolve_cries()
+target.receive_push(dir * strength, source.peer_id)
+
+# neu: der Modus darf die Wirkung ersetzen (ungesetzt = Druckwelle wie heute)
+var cry_radius: Array[float] = CRY_RADIUS   # auch für den Ring in _cry_fx
+var cry_effect: Callable   # func(source, target, level, counter: float) -&gt; void
+# in der Schleife, vor der Abstandsrechnung:
+if cry_effect.is_valid():
+    cry_effect.call(source, target, cry["level"],
+        CRY_COUNTER_FACTOR if screamers.has(target) else 1.0)
+    continue
+
+# walrus.gd
+const FLAG_BRAKED := 8192      # 1024–4096 sind in #23 für Power-ups belegt
+var roar_slows := true         # false: Brüllen kostet kein Tempo, keine Steuerung
+var slow_time := 0.0
+var slow_factor := 1.0
+func brake(duration: float, factor: float) -&gt; void</code></pre>
+<ul>
+<li><code>brake</code> multipliziert das Tempo einmal mit <code>factor</code>; solange <code>slow_time</code> läuft, gelten <code>acceleration</code> und <code>max_speed</code> mal <code>factor</code>. Sprint bleibt erlaubt – das ist die Gegenwehr.</li>
+<li><code>roar_slows = false</code>: <code>start_roar()</code> lässt das Tempo stehen und <code>can_act</code> ignoriert <code>roar_time</code>. Maul und Abklingzeit bleiben.</li>
+<li><code>FLAG_BRAKED</code> geht im vorhandenen Schnappschuss mit. <code>walrus_visual.gd</code> zeichnet dazu einen eisblauen Ring mit Schallbögen; Sound <code>bremse</code> in <code>_play_state_sounds()</code>.</li>
+</ul>
+
+<h4>Modus</h4>
+<p><code>setup_mode()</code> setzt <code>cry_radius</code> und <code>cry_effect</code>; nach dem Aufstellen je Walross <code>roar_slows = false</code> und <code>cry_cooldown = 6</code>. Getroffen wird, wer noch fährt, dessen Weg 0 bis Reichweite <em>vor</em> dem Schreier liegt (im Kreis gerechnet, also auch Überrundete) und dessen Luftlinie höchstens Reichweite + 26 px beträgt.</p>
+<div class="scroll"><table>
+<thead><tr><th>Stufe</th><th>Reichweite</th><th>Dauer</th><th>Tempo-Faktor</th></tr></thead>
+<tbody>
+<tr><td>1 Grunzen</td><td>220 px</td><td>0,8 s</td><td>0,70</td></tr>
+<tr><td>2 Brüllen</td><td>320 px</td><td>1,4 s</td><td>0,55</td></tr>
+<tr><td>3 Urschrei</td><td>450 px</td><td>2,0 s</td><td>0,40</td></tr>
+</tbody></table></div>
+<ul>
+<li>Wer gleichzeitig selbst brüllt, wird nur 0,35-mal so lange gebremst (<code>counter</code>).</li>
+<li>Nach einer Bremsung 2,5 s immun, damit elf Schreier niemanden festnageln. Treffen mehrere Schreie im selben Moment, zählt der stärkste: Treffer im Modus sammeln und im nächsten Physik-Tick anwenden.</li>
+<li>Alle Werte stehen als Listen in <code>[rennen]</code>: <code>schrei_reichweite</code>, <code>schrei_dauer</code>, <code>schrei_faktor</code>; dazu <code>schrei_abklingzeit</code> und <code>schrei_immun</code>.</li>
+<li>Bots nutzen weiter <code>_bot_maybe_cry</code>.</li>
+<li><code>beschreibung</code> ergänzen: „… Brüll von hinten und brems die anderen aus!“</li>
+</ul>
+</section>
+
+<section class="card" id="hindernisse">
+<h3>Paket 3: Eisberge, Wasser, Fischschwärme und drei Strecken</h3>
+<h4>Kern: zurück auf die Strecke</h4>
+<pre><code># walrus.gd – Host: Gegenstück zu fall_into_water()
+func revive(pos: Vector2, new_facing: float) -&gt; void
+    # freeze aus, Kollision an, place_at(), alle Zustandszeiten auf 0,
+    # last_touched_by = 0, alive = true, _on_alive_changed()</code></pre>
+<p><code>_on_alive_changed()</code> zeigt beim Wiederkommen schon heute nur den Namen. In <code>apply_snapshot()</code> springt ein Client beim Wechsel auf „lebt“ direkt an die neue Position, statt dorthin zu gleiten.</p>
+
+<h4>Hindernisse – neue Felder in RaceTracks, neue Datei race_hazards.gd</h4>
+<div class="scroll"><table>
+<thead><tr><th>Element</th><th>Daten</th><th>Wirkung</th></tr></thead>
+<tbody>
+<tr><td>Eisberg</td><td>Ort <code>s</code>, seitlich, Radius 40–80</td><td>fester <code>StaticBody2D</code>-Kreis, man prallt ab</td></tr>
+<tr><td>Offene Kante</td><td><code>s</code> von/bis, Seite</td><td>keine Wand; dahinter ist Wasser</td></tr>
+<tr><td>Wasserloch</td><td>Ort, Radius 50–90</td><td>wer mit der Mitte darin ist, fällt hinein</td></tr>
+<tr><td>Blankeis</td><td><code>s</code> von/bis</td><td><code>friction_factor</code> dort 0,25, sonst <code>reibung</code></td></tr>
+<tr><td>Fischschwarm</td><td>Ort, Ausschlag, Periode</td><td>9 Fische pendeln quer über die Bahn (Lage = Funktion der Zeit, überall gleich). Unter 60 px Abstand: <code>slip(0.8)</code>, je Walross höchstens alle 2,5 s</td></tr>
+</tbody></table></div>
+<ul>
+<li><strong>Ins Wasser:</strong> <code>fall_into_water()</code> (Platscher und eigener Platsch-Schrei wie gewohnt), <code>Stats.record_fall</code> mit dem letzten Schubser (gegangene Spieler zählen als 0, wie in <code>_walrus_fell</code>), keine Punkte. Nach 1,5 s <code>revive</code> auf der Mittellinie, 100 px hinter der Sturzstelle und von dort weiter zurück, bis 60 px um den Platz keine Gefahr und kein Eisberg liegt. Der Weg wird auf diesen Punkt gesetzt. Das Sicherheitsnetz aus Paket 1 wird zum Sturz; an einer offenen Kante fällt man ab halber Breite + 10 px.</li>
+<li>Nicht lebende Walrosse: Weg friert ein, nie Ziel eines Schreis, nicht ins Ziel gewertet. <code>begin_round</code>, Zieleinlauf und Rundenende entwerten offene Wiederkehr-Timer.</li>
+<li><strong>Bots</strong> wählen vor Eisberg oder Loch die breitere Seite; Steuerpunkt entsprechend versetzt.</li>
+<li>Lobby-Option <code>strecke</code> (<code>gletscherring</code>, <code>robbenbucht</code>, <code>eisbergpass</code>, <code>zufall</code>); „Zufall“ lost je Rennen auf dem Host. Dazu Häkchen <code>hindernisse</code>: aus = alle Wände zu, keine Eisberge, Löcher, Blankeis, Schwärme.</li>
+</ul>
+<div class="scroll"><table>
+<thead><tr><th>Strecke</th><th>Charakter</th></tr></thead>
+<tbody>
+<tr><td>Gletscherring</td><td>wie Paket 1, dazu 2 Eisberge und 1 Fischschwarm. Einsteigerstrecke, kein Wasser</td></tr>
+<tr><td>Robbenbucht</td><td>breit (380 px), zwei offene Kanten zur Bucht, 2 Löcher, 3 Schwärme. Hier wird geschubst</td></tr>
+<tr><td>Eisbergpass</td><td>schmal (280 px), S-Kurven, 5 Eisberge, 2 Blankeis-Stücke, 1 Schwarm. Hier zählt Steuern</td></tr>
+</tbody></table></div>
+<p><strong>Bauregeln</strong>, von Tests erzwungen: Länge 5000–8000 px; Kurvenradius der Mittellinie mindestens 260 px; getrennte Streckenteile mindestens Breite + 140 px auseinander; neben jedem Eisberg oder Loch bleiben auf einer Seite mindestens 130 px; 520 px vor der Startlinie gerade, dort und bis 200 px danach frei von Hindernissen; Zielscholle liegt auf keinem Streckenteil. Passt der Gletscherring nicht ganz, werden seine Punkte in Paket 1 angepasst, nicht die Regeln.</p>
+</section>
+</section>
+
+<section id="fragen">
+<h2>4. Offene Entscheidungen</h2>
+<p>Ohne Antwort im Pull Request gilt jeweils die Empfehlung.</p>
+<div class="ask">
+<h3>Frage 1: Wie steuert man?</h3>
+<ul>
+<li><strong>A – wie bisher:</strong> WASD sind Himmelsrichtungen, die Kamera fährt mit, dreht sich aber nicht. Gleiche Steuerung in allen Modi, kein Eingriff in die Eingabe.</li>
+<li><strong>B – wie ein Auto:</strong> Gas, Bremse, Lenken, Kamera dreht sich mit. Mehr Kart-Gefühl, aber eigenes Eingabemodell, kippende Namen und Fotos, schwindelanfälliger.</li>
+</ul>
+<p><strong>Empfehlung: A.</strong></p>
+</div>
+<div class="ask">
+<h3>Frage 2: Wen bremst der Schrei?</h3>
+<ul>
+<li><strong>A – alle, die in Reichweite vor mir sind:</strong> laut brüllen lohnt sich im Pulk, passt zur heutigen Flächenwirkung.</li>
+<li><strong>B – nur den direkten Vordermann:</strong> wörtlich wie im Issue, aber im Zwölferfeld kaum zu spüren.</li>
+</ul>
+<p><strong>Empfehlung: A.</strong></p>
+</div>
+<div class="ask">
+<h3>Frage 3: Was macht ein Fischschwarm?</h3>
+<ul>
+<li><strong>A – man rutscht aus</strong> (0,8 s ohne Kontrolle): dieselbe Regel wie Fische auf der Eisscholle.</li>
+<li><strong>B – Schub:</strong> Fische fressen gibt Tempo. Belohnend, aber „Fisch“ bedeutet dann je Modus das Gegenteil.</li>
+</ul>
+<p><strong>Empfehlung: A.</strong></p>
+</div>
+</section>
+
+<section id="risiken">
+<h2>5. Risiken</h2>
+<div class="scroll"><table>
+<thead><tr><th>Risiko</th><th>Umgang</th></tr></thead>
+<tbody>
+<tr><td>Kern-Haken ändern die Eisscholle</td><td>Alle Standards entsprechen heute; vorhandene Tests bleiben unverändert grün, dazu ein Test der normalen Druckwelle.</td></tr>
+<tr><td>Walross tunnelt durch die Wand</td><td>Wand 40 px dick; Sprint gut 800 px/s sind 14 px je Tick. Sicherheitsnetz fängt den Rest.</td></tr>
+<tr><td><code>place_at</code> wird von der Physik überschrieben</td><td>Zustand direkt am PhysicsServer setzen; Test prüft die Position nach mehreren Physik-Ticks.</td></tr>
+<tr><td>Zu rutschig oder zu langsam</td><td>Alle Fahrwerte in <code>[rennen]</code>, per <code>--mode-set</code> probierbar; Bot-Rennen misst die Umlaufzeit.</td></tr>
+<tr><td>Dauerbremse gegen den Führenden</td><td>Abklingzeit 6 s, 2,5 s Immunität, Sprint als Gegenwehr.</td></tr>
+<tr><td>Ein Rennen endet nie (AFK, Bot hängt)</td><td>Nachlauf 25 s, Zeitlimit 180 s.</td></tr>
+<tr><td>Andere Walrosse außerhalb des Bildes</td><td>Minikarte und Platzanzeige; Bildhöhe ist auf allen PCs gleich.</td></tr>
+<tr><td>Parallele Arbeit: #23 (Power-ups), #30 (Arena)</td><td>Freies Zustands-Bit 8192, eigene Dateien, kleine Haken. Vor jedem Paket auf <code>main</code> aufsetzen; Protokollversion und Sound-Liste neu abgleichen.</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="tests">
+<h2>6. Tests</h2>
+<p>Neu: <code>tests/test_rennen.gd</code>, headless nach dem Muster von <code>test_ereignisse.gd</code> (Modus ohne Netz), je Paket erweitert. <code>test_lobby_optionen.gd</code> bekommt die neuen Optionen.</p>
+<div class="scroll"><table>
+<thead><tr><th>Akzeptanzkriterium</th><th>Nachweis</th></tr></thead>
+<tbody>
+<tr><td>Rennen ist in der Lobby wählbar, mit 2–12 Spielern spielbar (P1)</td><td>Startplätze für 2–12 überlappungsfrei, auf der Strecke, hinter der Linie; Strecke zweimal gebaut = identisch; Bauregeln; Modusliste enthält <code>rennen</code>, erster Modus bleibt <code>eisscholle</code>.</td></tr>
+<tr><td>Umläufe, Plätze und Sieger stimmen (P1)</td><td><code>RaceProgress</code>: voller Umlauf zählt, Hin und Her über die Linie nicht, Rückwärts zieht ab, Gleichstand, Punkte 5/3/2/1, Nachlauf, Zeitlimit mit und ohne Zieleinlauf, Verlassen mitten im Rennen. <code>place_at</code> hält über 5 Ticks.</td></tr>
+<tr><td>Wände halten, Bots kommen an (P1)</td><td>Sprint gegen die Wand bleibt auf der Strecke; 4 Bots beenden ein Rennen mit 2 Umläufen innerhalb von 120 s Spielzeit.</td></tr>
+<tr><td>Schrei von hinten bremst, sonst nichts (P2)</td><td>Vordermann langsamer und <code>FLAG_BRAKED</code>; Hintermann, zu weit Entfernter, Nachbar hinter der Wand und Geparkter unberührt; über die Startlinie hinweg richtig; Stufen, Immunität, gleichzeitiges Brüllen; Schreier behält Tempo und Steuerung. Ohne Haken: Druckwelle der Eisscholle wie bisher.</td></tr>
+<tr><td>Eisberge, Wasser und Fische wirken (P3)</td><td>Abprall; Sturz, nach 1,5 s wieder da und an sicherem Ort, Weg passt, Statistik gezählt; kein Wiederkommen nach Rundenende; Fisch rutscht mit Pause; Schwarm auf zwei Modus-Instanzen gleich; Häkchen aus = nichts davon.</td></tr>
+<tr><td>Drei Strecken und Zufall (P3)</td><td>Bauregeln und Bot-Rennen für jede Strecke; „Zufall“ liefert nur gültige.</td></tr>
+<tr><td>Auf allen PCs gleich</td><td>Je Paket Host + 2 Clients mit Bots, gleiche <code>[Rennen]</code>-Logzeilen (Start, Zieleinlauf, Sturz), keine Skriptfehler. Einmal mit Fenster: Screenshots von Host und Client, Kamera, Minikarte und Status prüfen. Danach ein Match Eisscholle.</td></tr>
+</tbody></table></div>
+<pre><code>Godot --headless --path . -- --name=Horst --host --modus=rennen --autostart=3 --bot ^
+  --mode-set=umlaeufe:2,siege_fuer_match:1 --quit=200</code></pre>
+</section>
+
+<section id="reihenfolge">
+<h2>7. Umsetzungsreihenfolge</h2>
+<ol>
+<li><a href="#rennen">Paket 1</a>: <code>RaceTracks</code> und <code>RaceTrack</code> mit Tests → <code>RaceProgress</code> mit Tests → Kern-Haken <code>place_at</code>, <code>bot_driver</code> → Modus mit Ablauf und RPCs → Kamera, Minikarte, Status → Bots, <code>--modus</code>, Config, README.</li>
+<li><a href="#schrei-bremse">Paket 2</a>: Walross-Zustand <code>brake</code> → Haken in der Herde → Wirkung im Modus → Anzeige und Sound → Tests, README.</li>
+<li><a href="#hindernisse">Paket 3</a>: <code>revive</code> → Eisberge, Wasser, Blankeis, Schwärme → zwei neue Strecken → Lobby-Optionen, Bots → Tests, README.</li>
+<li>In jedem Paket zuletzt: Protokollversion, alle vorhandenen Headless-Tests, Drei-Instanzen-Lauf.</li>
+</ol>
+</section>
+
+</main>
+</body>
+</html>
