@@ -22,6 +22,13 @@ const FLAG_TUSK_READY := 64
 const FLAG_ANCHOR_READY := 128
 const FLAG_CRY_READY := 256
 const FLAG_TUSK := 512
+## Power-ups (z. B. Fische auf der Eisscholle) – siehe apply_powerup()
+const FLAG_BLUBBER := 1024
+const FLAG_SPIKES := 2048
+const FLAG_MEGAPHONE := 4096
+
+## Power-up-Typen, die das Walross kennt (der Modus legt sie aus)
+const POWERUPS: PackedStringArray = ["hering", "blubber", "spikes", "megafon"]
 
 @export_group("Rutschen")
 ## Beschleunigung in Pixel/s² – klein = träge Walrosse
@@ -59,6 +66,13 @@ const FLAG_TUSK := 512
 @export var cry_cooldown := 8.0
 ## So lange steht man nach dem Brüllen still
 @export var roar_freeze := 0.5
+
+@export_group("Power-ups")
+## Blubber-Schicht: so viel schwerer (Stöße wirken entsprechend schwächer)
+@export var blubber_mass_factor := 2.0
+## Spikes: so schnell (px/s²) erreicht das Walross die gewünschte
+## Geschwindigkeit – direkte Steuerung statt Rutschen
+@export var spikes_accel := 1500.0
 
 ## Netzwerk-ID des Spielers, dem das Walross gehört.
 var peer_id := 0
@@ -98,6 +112,10 @@ var sprint_cd := 0.0
 var tusk_cd := 0.0
 var anchor_cd := 0.0
 var cry_cd := 0.0
+# Power-ups: Restzeiten (Sekunden) und Megafon (bis zum nächsten Schrei)
+var blubber_time := 0.0
+var spikes_time := 0.0
+var megaphone := false
 
 ## Nur auf Clients: zuletzt empfangener Zustand.
 var flags := FLAG_ALIVE
@@ -161,10 +179,9 @@ func _physics_process(delta: float) -> void:
 	var input: Dictionary = InputSync.get_input(peer_id) if controls_enabled else InputSync.EMPTY_INPUT
 	var can_act := controls_enabled and anchor_time <= 0.0 and roar_time <= 0.0 and slip_time <= 0.0
 
-	# Rutschen
-	var dir: Vector2 = input["dir"]
-	if can_act and dir.length() > 0.1:
-		apply_central_force(dir.normalized() * acceleration * mass)
+	# Rutschen (die Kraft kommt unten, nach den Körperwerten)
+	var dir: Vector2 = input["dir"] if can_act else Vector2.ZERO
+	if dir.length() > 0.1:
 		facing = lerp_angle(facing, dir.angle(), clampf(turn_speed * delta, 0.0, 1.0))
 
 	# Aktionen
@@ -176,6 +193,16 @@ func _physics_process(delta: float) -> void:
 		_start_anchor()
 
 	_update_body_properties()
+	if _spikes_grip():
+		# Spikes: direkte Steuerung per Impuls (linear_velocity direkt zu
+		# setzen könnte Stöße desselben Ticks überschreiben). Kein Rutschen,
+		# kein Wind, glatteres Eis wirkt nicht – nur das Eis trägt mit.
+		var target := dir.limit_length() * max_speed + ice_velocity
+		var v := linear_velocity.move_toward(target, spikes_accel * delta)
+		apply_central_impulse((v - linear_velocity) * mass)
+		return
+	if can_act and dir.length() > 0.1:
+		apply_central_force(dir.normalized() * acceleration * mass)
 	# Reibung relativ zum Eis: Die Dämpfung bremst zur Eis-Geschwindigkeit hin
 	apply_central_force(ice_velocity * linear_damp * mass)
 	apply_central_force(wind * ice_damp * friction_factor * mass)
@@ -196,6 +223,8 @@ func _tick_timers(delta: float) -> void:
 	tusk_cd = maxf(tusk_cd - delta, 0.0)
 	anchor_cd = maxf(anchor_cd - delta, 0.0)
 	cry_cd = maxf(cry_cd - delta, 0.0)
+	blubber_time = maxf(blubber_time - delta, 0.0)
+	spikes_time = maxf(spikes_time - delta, 0.0)
 
 
 ## Masse und Bremswirkung je nach Zustand.
@@ -209,8 +238,17 @@ func _update_body_properties() -> void:
 		damp = anchor_damp
 	if slip_time > 0.0:
 		damp = 0.05 # auf dem Fisch: fast keine Reibung
+	if blubber_time > 0.0:
+		m *= blubber_mass_factor
+	if _spikes_grip():
+		damp = 0.0 # Spikes steuern die Geschwindigkeit selbst
 	mass = m
 	linear_damp = damp
+
+
+## Greifen die Spikes gerade? (nicht beim Sprint, Brüllen, Ankern, Rutschen)
+func _spikes_grip() -> bool:
+	return spikes_time > 0.0 and controls_enabled and sprint_time <= 0.0 		and roar_time <= 0.0 and anchor_time <= 0.0 and slip_time <= 0.0
 
 
 func facing_vector() -> Vector2:
@@ -295,11 +333,46 @@ func can_battle_cry() -> bool:
 
 ## Ausrutschen (z. B. auf einem Fisch): kurz keine Kontrolle, kreiselt.
 func slip(duration: float, from_peer_id: int = 0) -> void:
-	if not alive or slip_time > 0.0:
-		return
+	if not alive or slip_time > 0.0 or spikes_time > 0.0:
+		return # mit Spikes rutscht man nicht aus
 	slip_time = duration
 	apply_central_impulse(Vector2.from_angle(randf() * TAU) * 120.0 * mass)
 	mark_touch(from_peer_id)
+
+
+# ---------------------------------------------------------------------------
+# Power-ups (Host) – modusneutral, der Modus entscheidet, wann es sie gibt
+# ---------------------------------------------------------------------------
+
+## Power-up einsammeln. type aus POWERUPS, duration = Wirkdauer (Sekunden)
+## für Blubber-Schicht und Spikes. Erneutes Einsammeln setzt die Dauer neu,
+## verschiedene Power-ups wirken gleichzeitig.
+func apply_powerup(type: String, duration: float) -> void:
+	if not alive:
+		return
+	match type:
+		"hering":
+			cry_cd = 0.0 # Battle Cry sofort wieder bereit
+		"blubber":
+			blubber_time = duration
+		"spikes":
+			spikes_time = duration
+		"megafon":
+			megaphone = true
+
+
+## Battle Cry: Megafon verbrauchen. true = dieser Schrei wird ein Urschrei.
+func consume_megaphone() -> bool:
+	var had := megaphone
+	megaphone = false
+	return had
+
+
+## Alle Power-ups weg (Rundenende).
+func clear_powerups() -> void:
+	blubber_time = 0.0
+	spikes_time = 0.0
+	megaphone = false
 
 
 ## Host: Das Walross ist ins Wasser gefallen.
@@ -331,6 +404,9 @@ func get_flags() -> int:
 	if tusk_cd <= 0.0: f |= FLAG_TUSK_READY
 	if anchor_cd <= 0.0: f |= FLAG_ANCHOR_READY
 	if cry_cd <= 0.0: f |= FLAG_CRY_READY
+	if blubber_time > 0.0: f |= FLAG_BLUBBER
+	if spikes_time > 0.0: f |= FLAG_SPIKES
+	if megaphone: f |= FLAG_MEGAPHONE
 	return f
 
 

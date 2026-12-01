@@ -50,7 +50,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 
 1. Namen eingeben → **Spiel hosten**.
 2. In der Lobby steht die eigene IP-Adresse (z. B. `192.168.178.20`).
-3. Unter dem Spielmodus stehen seine **Optionen** (bei der Eisscholle: welche Scholle und ob Zufallsevents kommen). Nur der Host kann sie ändern, alle anderen sehen sie ausgegraut.
+3. Unter dem Spielmodus stehen seine **Optionen** (bei der Eisscholle: welche Scholle und ob Zufallsevents und Power-ups kommen). Nur der Host kann sie ändern, alle anderen sehen sie ausgegraut.
 4. Sobald alle da sind → **Match starten!** (ab 2 Spielern). Der Host schickt dabei die fertigen Einstellungen an alle.
 
 **Alle anderen treten bei:**
@@ -155,6 +155,15 @@ Wer als **letztes Walross noch auf der Scholle** ist, gewinnt die Runde. Wer zue
 
 Einzelne Events schaltet man in `config/spielmodi.cfg` ab (`event_orca`, `event_schneesturm`, `event_robben`), den Takt mit `event_intervall` und `event_streuung`.
 
+**Power-ups** (Häkchen „Power-ups“ in der Lobby): Alle 8 Sekunden taucht ein leuchtender Fisch mit Buchstaben auf dem Eis auf (höchstens drei zugleich, nach 15 Sekunden verschwindet er wieder – kurz vorher blinkt er). Wer drüberrutscht, sammelt ihn ein; bricht das Eis unter ihm weg, ist er weg. Was dein Walross gerade hat, steht oben in der Statuszeile; die anderen sieht man am Walross:
+
+- **H – Hering:** Battle Cry sofort wieder bereit.
+- **B – Blubber-Schicht:** 8 Sekunden doppelt so schwer – Stöße und Schreie schieben dich nur halb so weit (dicker gelber Ring).
+- **S – Spikes:** 8 Sekunden lang kein Rutschen: Das Walross fährt genau dorthin, wohin du lenkst, und bleibt beim Loslassen stehen. Fische, Wind und das glatte Eis im Sudden Death wirken nicht (Zacken rundherum).
+- **M – Megafon:** Der nächste Battle Cry wird ein **Urschrei**, egal wie laut du brüllst (Megafon neben dem Kopf).
+
+Erneutes Einsammeln startet die 8 Sekunden neu, verschiedene Power-ups wirken gleichzeitig. Am Rundenende ist alles weg. Einzelne Typen schaltet man in `config/spielmodi.cfg` ab (`powerup_hering`, `powerup_blubber`, `powerup_spikes`, `powerup_megafon`), Dauer und Takt mit `powerup_dauer`, `powerup_intervall`, `powerup_max` und `powerup_lebensdauer`.
+
 **Geister-Möwen:** Wer rausfliegt, ist nicht raus – er fliegt als Möwe weiter (**WASD**) und kann alle 10 Sekunden mit der **Leertaste** einen Fisch fallen lassen. Wer drauftritt, rutscht aus.
 
 **Der Ansager** ruft die großen Momente aus – auf allen PCs gesprochen und oben im Bild: **Doppel-Platsch!** (zwei Walrosse fallen binnen einer Sekunde), **Schollenbruch!** (erster Riss der Runde), **Urschrei!** (Battle Cry der höchsten Stufe), **Letztes Walross!** (Runde endet mit einem Überlebenden) und **Sudden Death!**. Damit er nicht nervt, spricht er nur einen Ruf zur Zeit; was zu lange warten müsste, entfällt.
@@ -213,6 +222,8 @@ rem Schollen: Klassisch wie bisher, Donut-Loch, Treibeis-Drift und Sprung, Start
 %GODOT% --headless --path . -s res://tests/test_schollen.gd
 rem Zufallsevents: Schalter, Takt 16–24 s, Orca/Schneesturm/Robben auf allen Schollen, Kern bleibt, Wind weg nach Reset
 %GODOT% --headless --path . -s res://tests/test_ereignisse.gd
+rem Power-ups: Schalter, Auslegen auf allen Schollen, Einsammeln, alle vier Wirkungen, Ablauf nach 8 s
+%GODOT% --headless --path . -s res://tests/test_powerups.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
@@ -278,7 +289,7 @@ sudo ufw allow 24680:24681/udp
 
 **Spielregeln** (Rundenzahl, Zeiten, Schollengröße …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
-**Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
+**Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`, `powerups=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
 **Walross-Physik** (Tempo, Rutschigkeit, Sprint-Stärke …): `core/walrus/walrus.tscn` im Editor öffnen, den Knoten *Walrus* anklicken – rechts im Inspektor stehen alle Werte mit Erklärung.
 
@@ -324,6 +335,7 @@ core/                 Gemeinsamer Kern (für alle Spielmodi)
 modes/
   eisscholle/         Spielmodus „Eisscholle“
     events/           Zufallsevents (Ablaufsteuerung, Orca, Schneesturm, Robbenparade)
+    power_ups.gd      Power-up-Fische (Hering, Blubber-Schicht, Spikes, Megafon)
 ui/                   Intro (Startszene), Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“,
                       Siegerehrung (award_ceremony), Spieler-Porträt (player_portrait.gd)
 assets/titelbild.png  Titelbild (Intro, Hauptmenü, Programmsymbol)

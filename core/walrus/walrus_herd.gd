@@ -186,12 +186,15 @@ func _on_battle_cry_requested(peer_id: int, level: int, loudness: float) -> void
 	if w == null or not w.can_battle_cry():
 		return
 	w.start_roar()
+	# Megafon (Power-up): dieser Schrei wird ein Urschrei – für Druckwelle,
+	# Effekt, Statistik und Signal. Die gemessene Lautstärke bleibt.
+	var effective := 3 if w.consume_megaphone() else clampi(level, 1, 3)
 	if _pending_cries.is_empty():
 		_pending_since = Time.get_ticks_msec() / 1000.0
-	_pending_cries.append({"walrus": w, "level": clampi(level, 1, 3), "loudness": loudness})
-	_cry_fx.rpc(w.slot, level)
-	Stats.record_battle_cry(peer_id, level, loudness)
-	battle_cry_performed.emit(peer_id, level, loudness)
+	_pending_cries.append({"walrus": w, "level": effective, "loudness": loudness})
+	_cry_fx.rpc(w.slot, effective)
+	Stats.record_battle_cry(peer_id, effective, loudness)
+	battle_cry_performed.emit(peer_id, effective, loudness)
 
 
 ## Schreie werden kurz gesammelt und dann gemeinsam ausgewertet. Wer im
