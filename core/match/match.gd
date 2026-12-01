@@ -11,6 +11,7 @@ extends Node
 ## Der Ablauf kennt nur die GameMode-Schnittstelle, keinen konkreten Modus.
 
 const LOBBY_SCENE := "res://ui/main_menu.tscn"
+const CEREMONY_SCENE := "res://ui/award_ceremony.tscn"
 ## So lange wird nach einer Runde der Punktestand gezeigt.
 const ROUND_RESULT_TIME := 4.0
 ## Nach so vielen Sekunden geht es vom Endbildschirm automatisch zur Lobby.
@@ -53,6 +54,7 @@ func _ready() -> void:
 
 	Network.disconnected.connect(_on_disconnected)
 	Network.returned_to_lobby.connect(_on_returned_to_lobby)
+	Evening.ceremony_started.connect(_on_ceremony_started)
 	InputSync.clear()
 	InputSync.active = true
 
@@ -161,16 +163,19 @@ func _on_player_left(peer_id: int) -> void:
 	mode.on_player_left(peer_id)
 	if Network.players.size() < 2:
 		_show_message.rpc("Zu wenige Walrosse übrig!", 3.0, "")
-		_end_match()
+		_end_match(false)
 
 
-func _end_match() -> void:
+## Host: Match vorbei. regular = false (abgebrochen): Punkte und Statistik
+## zählen für den Abend, ein Matchsieg nicht.
+func _end_match(regular := true) -> void:
 	match_over = true
 	_round_running = false
 	var winner := mode.get_match_winner(_column("siege"), _column("punkte"))
 	print("[Match] Matchende! Sieger: %s  Statistik: %s" % [Network.player_name(winner), Stats.data])
 	_sync_scores.rpc(scores)
 	Stats.broadcast()
+	Evening.record_match(winner if regular else 0, scores, Stats.data)
 	_show_match_end.rpc(winner)
 	await get_tree().create_timer(MATCH_END_AUTO_RETURN).timeout
 	if is_inside_tree():
@@ -181,6 +186,11 @@ func _end_match() -> void:
 func back_to_lobby() -> void:
 	if Network.is_host():
 		Network.return_to_lobby()
+
+
+## Host: Siegerehrung für alle starten (Knopf auf dem Endbildschirm).
+func start_ceremony() -> void:
+	Evening.start_ceremony()
 
 
 ## Eine Spalte der Punktetabelle als Dictionary (Peer-ID → Wert).
@@ -252,6 +262,11 @@ func leave_match() -> void:
 
 func _on_disconnected(_reason: String) -> void:
 	get_tree().change_scene_to_file(LOBBY_SCENE)
+
+
+func _on_ceremony_started() -> void:
+	print("[Match] Siegerehrung")
+	get_tree().change_scene_to_file(CEREMONY_SCENE)
 
 
 func _on_returned_to_lobby() -> void:

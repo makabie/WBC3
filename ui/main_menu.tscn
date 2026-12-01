@@ -169,6 +169,27 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="AbendZeile" type="HBoxContainer" parent="Mitte/Kasten/Rand/Inhalt/LobbySeite"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="AbendText" type="Label" parent="Mitte/Kasten/Rand/Inhalt/LobbySeite/AbendZeile"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Heute Abend: 0 gewertete Matches"
+
+[node name="NeuerAbendKnopf" type="Button" parent="Mitte/Kasten/Rand/Inhalt/LobbySeite/AbendZeile"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Neuer Abend"
+
+[node name="EhrungKnopf" type="Button" parent="Mitte/Kasten/Rand/Inhalt/LobbySeite/AbendZeile"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Siegerehrung starten"
+
 [node name="KnopfZeile" type="HBoxContainer" parent="Mitte/Kasten/Rand/Inhalt/LobbySeite"]
 layout_mode = 2
 
