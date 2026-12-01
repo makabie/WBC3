@@ -5,8 +5,10 @@ extends CanvasLayer
 ## - oben rechts: Punktetafel
 ## - Mitte: große Meldungen (Countdown, Rundensieger)
 ## - oberes Drittel: Ansager-Rufe (gespeist von Announcer.line_started)
-## - unten: eigene Fähigkeiten mit Abklingzeiten
-## - Matchende: Endbildschirm mit Statistik (Host: zur Lobby / Siegerehrung)
+## - unten: eigene Fähigkeiten mit Abklingzeiten (der Modus kann die Liste
+##   über get_abilities() ersetzen, den Ladebalken über get_charge())
+## - Matchende: Endbildschirm mit Statistik (Host: zur Lobby / Siegerehrung);
+##   die modusabhängigen Spalten liefert get_stat_columns() des Modus
 ## - Esc: Match verlassen (zweimal drücken)
 ##
 ## Die Oberfläche wird hier im Code gebaut, damit alles an einer Stelle steht.
@@ -26,6 +28,9 @@ var _message_label: Label
 var _callout_label: Label
 var _callout_tween: Tween
 var _ability_labels: Dictionary = {}
+var _ability_row: HBoxContainer
+## Schlüssel und Texte der gerade gebauten Fähigkeiten-Zeile
+var _ability_layout: Array = []
 var _charge_bar: ProgressBar
 var _mic_bar: ProgressBar
 var _popup_box: VBoxContainer
@@ -119,11 +124,16 @@ func show_match_end(winner_id: int, scores: Dictionary) -> void:
 	box.add_child(_make_label(title, 40, Network.player_color(winner_id)))
 	box.add_child(_make_label("Das Eis bebt. Die Legenden werden noch Generationen davon erzählen.", 16, Color(0.8, 0.9, 1)))
 
-	# Statistik-Tabelle
+	# Statistik-Tabelle (die mittleren Spalten bestimmt der Modus)
+	var columns := _stat_columns()
+	var headers: Array = ["Name", "Siege", "Punkte"]
+	for column in columns:
+		headers.append(column[0])
+	headers.append_array(["Battle Cries", "Lautester Schrei"])
 	var grid := GridContainer.new()
-	grid.columns = 7
+	grid.columns = headers.size()
 	grid.add_theme_constant_override("h_separation", 18)
-	for header in ["Name", "Siege", "Punkte", "Rausschubser", "Selbst-Platscher", "Battle Cries", "Lautester Schrei"]:
+	for header in headers:
 		grid.add_child(_make_label(header, 15, Color(0.8, 0.9, 1)))
 	var ids := scores.keys()
 	ids.sort_custom(func(a, b): return scores[a]["siege"] * 1000 + scores[a]["punkte"] > scores[b]["siege"] * 1000 + scores[b]["punkte"])
@@ -133,8 +143,8 @@ func show_match_end(winner_id: int, scores: Dictionary) -> void:
 		grid.add_child(_make_label(Network.player_name(id), 17, col))
 		grid.add_child(_make_label(str(scores[id]["siege"]), 17, col))
 		grid.add_child(_make_label(str(scores[id]["punkte"]), 17, col))
-		grid.add_child(_make_label(str(Stats.get_value(id, "rausschubser")), 17, col))
-		grid.add_child(_make_label(str(Stats.get_value(id, "selbst_platscher")), 17, col))
+		for column in columns:
+			grid.add_child(_make_label(str(Stats.get_value(id, column[1])), 17, col))
 		grid.add_child(_make_label(str(Stats.get_value(id, "battle_cries")), 17, col))
 		grid.add_child(_make_label("%.1f dB" % loudest if loudest > -100.0 else "–", 17, col))
 	box.add_child(grid)
@@ -176,17 +186,41 @@ func _process(delta: float) -> void:
 	_update_abilities()
 
 
-func _update_abilities() -> void:
+## Spalten der Endtabelle vom Modus (Standard: Rausschubser, Selbst-Platscher).
+func _stat_columns() -> Array:
+	if _match and _match.mode:
+		return _match.mode.get_stat_columns()
+	return [["Rausschubser", "rausschubser"], ["Selbst-Platscher", "selbst_platscher"]]
+
+
+## Die vier Standard-Fähigkeiten aus den Zustands-Bits des eigenen Walrosses.
+func _default_abilities() -> Array[Dictionary]:
 	var w: Walrus = null
 	if _match and _match.mode and _match.mode.herd:
 		w = _match.mode.herd.get_walrus(Network.my_id())
 	var flags := w.flags if w and w.alive else 0
-	_set_ability("sprint", flags & Walrus.FLAG_SPRINT_READY)
-	_set_ability("tusk", flags & Walrus.FLAG_TUSK_READY)
-	_set_ability("anchor", flags & Walrus.FLAG_ANCHOR_READY)
-	_set_ability("cry", flags & Walrus.FLAG_CRY_READY)
-	_charge_bar.visible = _cry_charge >= 0.0
-	_charge_bar.value = maxf(_cry_charge, 0.0) * 100.0
+	return [
+		{"key": "sprint", "label": "Sprint [Leertaste]", "ready": flags & Walrus.FLAG_SPRINT_READY != 0},
+		{"key": "tusk", "label": "Hieb [F]", "ready": flags & Walrus.FLAG_TUSK_READY != 0},
+		{"key": "anchor", "label": "Anker [Shift]", "ready": flags & Walrus.FLAG_ANCHOR_READY != 0},
+		{"key": "cry", "label": "Battle Cry [E / Mikro]", "ready": flags & Walrus.FLAG_CRY_READY != 0},
+	]
+
+
+func _update_abilities() -> void:
+	var abilities: Array[Dictionary] = []
+	if _match and _match.mode:
+		abilities = _match.mode.get_abilities()
+	if abilities.is_empty():
+		abilities = _default_abilities()
+	_build_ability_row(abilities)
+	for entry in abilities:
+		_set_ability(entry["key"], entry.get("ready", false))
+	var charge := _cry_charge
+	if _match and _match.mode and _match.mode.get_charge() >= 0.0:
+		charge = _match.mode.get_charge()
+	_charge_bar.visible = charge >= 0.0
+	_charge_bar.value = maxf(charge, 0.0) * 100.0
 	# Mikro-Pegel: rot, sobald es über der Schwelle ist
 	_mic_bar.visible = Mic.uses_mic() and Mic.calibrated
 	if _mic_bar.visible:
@@ -195,7 +229,34 @@ func _update_abilities() -> void:
 		_mic_bar.modulate = Color(1, 0.35, 0.25) if over else Color(0.4, 0.8, 1.0)
 
 
+## Fähigkeiten-Zeile (neu) bauen – nur wenn sich Schlüssel oder Texte ändern.
+func _build_ability_row(abilities: Array[Dictionary]) -> void:
+	var layout := []
+	for entry in abilities:
+		layout.append([entry["key"], entry["label"]])
+	if layout == _ability_layout:
+		return
+	_ability_layout = layout
+	for child in _ability_row.get_children():
+		child.queue_free()
+	_ability_labels.clear()
+	for entry in layout:
+		var label := _make_label(entry[1], 18, Color.WHITE)
+		_ability_labels[entry[0]] = label
+		_ability_row.add_child(label)
+
+
+## Texte der Fähigkeiten-Zeile (für Tests).
+func get_ability_texts() -> PackedStringArray:
+	var result := PackedStringArray()
+	for entry in _ability_layout:
+		result.append(entry[1])
+	return result
+
+
 func _set_ability(key: String, is_ready: bool) -> void:
+	if not _ability_labels.has(key):
+		return
 	var label: Label = _ability_labels[key]
 	label.modulate = Color(0.5, 1, 0.6) if is_ready else Color(0.55, 0.55, 0.6)
 
@@ -286,14 +347,10 @@ func _build() -> void:
 	_charge_bar.show_percentage = false
 	_charge_bar.visible = false
 	bottom.add_child(_charge_bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 28)
-	bottom.add_child(row)
-	for entry in [["sprint", "Sprint [Leertaste]"], ["tusk", "Hieb [F]"],
-			["anchor", "Anker [Shift]"], ["cry", "Battle Cry [E / Mikro]"]]:
-		var label := _make_label(entry[1], 18, Color.WHITE)
-		_ability_labels[entry[0]] = label
-		row.add_child(label)
+	# Fähigkeiten: gebaut in _build_ability_row (Liste kommt vom Modus)
+	_ability_row = HBoxContainer.new()
+	_ability_row.add_theme_constant_override("separation", 28)
+	bottom.add_child(_ability_row)
 
 	# Endbildschirm (zuerst unsichtbar)
 	_end_panel = PanelContainer.new()

@@ -95,6 +95,11 @@ var ice_velocity := Vector2.ZERO
 ## Host. Die Kraft hängt an der normalen Eis-Reibung: Ankern hält dagegen,
 ## glatteres Eis (Sudden Death) macht den Wind nicht stärker.
 var wind := Vector2.ZERO
+## Blick folgt dem Zielpunkt der Maus (input "aim") statt der Laufrichtung –
+## auch im Stehen und beim Brüllen, nur nicht beim Ausrutschen. Der Sprint
+## geht dann in Laufrichtung (ohne Eingabe in Blickrichtung). Setzt der
+## Modus auf dem Host (z. B. die Arena); Standard: wie bisher.
+var face_aim := false
 
 ## Wer hat uns zuletzt berührt? (Für Punkte „Rausschubser“.)
 var last_touched_by := 0
@@ -181,12 +186,14 @@ func _physics_process(delta: float) -> void:
 
 	# Rutschen (die Kraft kommt unten, nach den Körperwerten)
 	var dir: Vector2 = input["dir"] if can_act else Vector2.ZERO
-	if dir.length() > 0.1:
+	if face_aim:
+		_turn_to_aim(input, delta)
+	elif dir.length() > 0.1:
 		facing = lerp_angle(facing, dir.angle(), clampf(turn_speed * delta, 0.0, 1.0))
 
 	# Aktionen
 	if can_act and input["sprint"] and sprint_cd <= 0.0:
-		_start_sprint()
+		_start_sprint(dir)
 	if can_act and input["tusk"] and tusk_cd <= 0.0:
 		_tusk_strike()
 	if controls_enabled and input["anchor"] and anchor_cd <= 0.0 and slip_time <= 0.0:
@@ -255,10 +262,23 @@ func facing_vector() -> Vector2:
 	return Vector2.from_angle(facing)
 
 
-func _start_sprint() -> void:
+## face_aim: zum Zielpunkt drehen (schneller als beim Laufen, damit Zielen
+## sich direkt anfühlt). Beim Ausrutschen und ohne Steuerung nicht.
+func _turn_to_aim(input: Dictionary, delta: float) -> void:
+	if not controls_enabled or slip_time > 0.0:
+		return
+	var to_aim: Vector2 = input.get("aim", position) - position
+	if to_aim.length() > 1.0:
+		facing = lerp_angle(facing, to_aim.angle(), clampf(turn_speed * 2.5 * delta, 0.0, 1.0))
+
+
+## dir = Laufrichtung. Mit face_aim geht der Sprint in Laufrichtung (ohne
+## Eingabe in Blickrichtung), sonst wie immer in Blickrichtung.
+func _start_sprint(dir: Vector2 = Vector2.ZERO) -> void:
 	sprint_time = sprint_duration
 	sprint_cd = sprint_cooldown
-	var dv := facing_vector() * sprint_speed - linear_velocity * 0.3
+	var sprint_dir := dir.normalized() if face_aim and dir.length() > 0.1 else facing_vector()
+	var dv := sprint_dir * sprint_speed - linear_velocity * 0.3
 	apply_central_impulse(dv * mass)
 
 
@@ -377,6 +397,11 @@ func clear_powerups() -> void:
 
 ## Host: Das Walross ist ins Wasser gefallen.
 func fall_into_water() -> void:
+	knock_out()
+
+
+## Host: Das Walross scheidet aus (ins Wasser gefallen, abgeschossen …).
+func knock_out() -> void:
 	if not alive:
 		return
 	alive = false
@@ -456,7 +481,10 @@ func _play_state_sounds() -> void:
 func _on_alive_changed() -> void:
 	_name_label.visible = alive
 	if not alive:
-		Sfx.play("platsch")
+		# Ohne Wasser (z. B. Arena) kein Platscher – der eigene Schrei bleibt
+		var splash: bool = herd == null or herd.splash_on_death
+		if splash:
+			Sfx.play("platsch")
 		Extras.play_voice(peer_id, "platsch_schrei")
-		if herd:
+		if herd and splash:
 			herd.spawn_splash(position)

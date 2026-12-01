@@ -33,6 +33,13 @@ var bot_safe_radius := 200.0
 ## func(pos: Vector2) -> { "center": Vector2, "radius": float }.
 ## Ungesetzt gelten bot_center und bot_safe_radius (z. B. Übungsplatz).
 var bot_home: Callable
+## Optional: Bot-Eingabe des Modus ergänzen (z. B. Zielen und Feuern),
+## func(w: Walrus, input: Dictionary) -> Dictionary. Gilt nur für lebende
+## Walrosse.
+var bot_extra: Callable
+## Aus: kein Platscher-Sound und -Ring beim Ausscheiden (Modi ohne Wasser).
+## Auf allen PCs setzen (in setup_mode), der eigene Platsch-Schrei bleibt.
+var splash_on_death := true
 
 ## Peer-ID → Walrus
 var walruses: Dictionary = {}
@@ -241,6 +248,14 @@ func _cry_fx(slot: int, level: int) -> void:
 # ---------------------------------------------------------------------------
 
 func _bot_input(peer_id: int) -> Dictionary:
+	var input := _bot_move_input(peer_id)
+	var me := get_walrus(peer_id)
+	if bot_extra.is_valid() and me != null and me.alive:
+		input = bot_extra.call(me, input)
+	return input
+
+
+func _bot_move_input(peer_id: int) -> Dictionary:
 	var me := get_walrus(peer_id)
 	if me == null or not me.alive:
 		# Ausgeschieden (z. B. als Möwe): ziellos kreisen, ab und zu Leertaste

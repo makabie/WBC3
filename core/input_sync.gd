@@ -5,6 +5,12 @@ extends Node
 ## Der Host merkt sich für jeden Spieler die letzte Eingabe; die Walrosse
 ## lesen sie dort mit get_input(peer_id).
 ## Battle Cries sind Ereignisse und gehen extra (zuverlässig) an den Host.
+##
+## Zielen und Feuern (modusneutral, z. B. für die Arena): „aim“ ist der
+## Zielpunkt der Maus in Weltkoordinaten, „fire“ die linke Maustaste.
+## Modi, die das nicht brauchen, ignorieren beides einfach. Eingaben ohne
+## diese Schlüssel (Bots, Tests) sind erlaubt – also immer mit
+## input.get("fire", false) bzw. input.get("aim", Vector2.ZERO) lesen.
 
 ## Nur auf dem Host: Spieler möchte brüllen. level = 1 (Grunzen),
 ## 2 (Brüllen), 3 (Urschrei). loudness = Pegel in dB (oder 0 bei Taste).
@@ -16,7 +22,14 @@ signal key_cry_charge_changed(charge: float)
 const KEY_CRY_LEVEL2_HOLD := 0.4
 const KEY_CRY_LEVEL3_HOLD := 0.9
 
-const EMPTY_INPUT := {"dir": Vector2.ZERO, "sprint": false, "tusk": false, "anchor": false}
+const EMPTY_INPUT := {"dir": Vector2.ZERO, "sprint": false, "tusk": false, "anchor": false,
+	"aim": Vector2.ZERO, "fire": false}
+
+# Bits der Tasten im Netzwerkpaket (siehe _pack_buttons)
+const BUTTON_SPRINT := 1
+const BUTTON_TUSK := 2
+const BUTTON_ANCHOR := 4
+const BUTTON_FIRE := 8
 
 ## Nur während eines Matches true. Sonst wird nichts gesendet.
 var active := false
@@ -68,7 +81,8 @@ func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		_inputs[multiplayer.get_unique_id()] = input
 	elif Network.is_online():
-		_receive_input.rpc_id(1, input["dir"], _pack_buttons(input))
+		_receive_input.rpc_id(1, input.get("dir", Vector2.ZERO), _pack_buttons(input),
+			input.get("aim", Vector2.ZERO))
 
 
 func _read_keyboard() -> Dictionary:
@@ -77,7 +91,15 @@ func _read_keyboard() -> Dictionary:
 		"sprint": Input.is_action_pressed("sprint"),
 		"tusk": Input.is_action_pressed("tusk"),
 		"anchor": Input.is_action_pressed("anchor"),
+		"aim": _mouse_world_position(),
+		"fire": Input.is_action_pressed("fire"),
 	}
+
+
+## Mausposition in Weltkoordinaten (berücksichtigt die Kamera des Modus).
+func _mouse_world_position() -> Vector2:
+	var vp := get_viewport()
+	return vp.get_canvas_transform().affine_inverse() * vp.get_mouse_position()
 
 
 ## Battle Cry per Taste: E halten zum Aufladen, loslassen zum Brüllen.
@@ -103,20 +125,31 @@ func _handle_key_cry(delta: float) -> void:
 
 
 func _pack_buttons(input: Dictionary) -> int:
-	return int(input["sprint"]) | int(input["tusk"]) << 1 | int(input["anchor"]) << 2
+	var buttons := 0
+	if input.get("sprint", false): buttons |= BUTTON_SPRINT
+	if input.get("tusk", false): buttons |= BUTTON_TUSK
+	if input.get("anchor", false): buttons |= BUTTON_ANCHOR
+	if input.get("fire", false): buttons |= BUTTON_FIRE
+	return buttons
 
 
 ## Client → Host: aktuelle Eingabe. „unreliable_ordered“: schnell, darf mal
 ## verloren gehen (kommt ja gleich die nächste), alte Pakete werden verworfen.
+## aim = Zielpunkt in Weltkoordinaten; Pakete mit nicht endlichen Werten
+## werden verworfen (der Modus begrenzt den Punkt selbst auf sein Spielfeld).
 @rpc("any_peer", "unreliable_ordered")
-func _receive_input(dir: Vector2, buttons: int) -> void:
+func _receive_input(dir: Vector2, buttons: int, aim: Vector2) -> void:
 	if not multiplayer.is_server():
+		return
+	if not dir.is_finite() or not aim.is_finite():
 		return
 	_inputs[multiplayer.get_remote_sender_id()] = {
 		"dir": dir.limit_length(1.0),
-		"sprint": buttons & 1 != 0,
-		"tusk": buttons & 2 != 0,
-		"anchor": buttons & 4 != 0,
+		"sprint": buttons & BUTTON_SPRINT != 0,
+		"tusk": buttons & BUTTON_TUSK != 0,
+		"anchor": buttons & BUTTON_ANCHOR != 0,
+		"aim": aim,
+		"fire": buttons & BUTTON_FIRE != 0,
 	}
 
 

@@ -16,6 +16,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 4. [Steuerung](#4-steuerung)
 5. [Mikrofon & Brüll-Test](#5-mikrofon--brüll-test)
 6. [Spielmodus „Eisscholle“](#6-spielmodus-eisscholle)
+   - [6b. Spielmodus „Battle-Cry-Arena“](#6b-spielmodus-battle-cry-arena)
 7. [Mit mehreren Instanzen auf einem PC testen](#7-mit-mehreren-instanzen-auf-einem-pc-testen)
 8. [Exporte bauen (Windows & Linux)](#8-exporte-bauen-windows--linux)
 9. [Windows-Firewall](#9-windows-firewall)
@@ -98,6 +99,7 @@ Am Schluss stehen Podest und alle Preise gemeinsam auf dem Schirm. Der Host brin
 | Battle Cry | **Mikrofon** oder **E** | Druckwelle im Kreis – je lauter, desto stärker | 8 s |
 | Vollbild | **F11** | an/aus | – |
 | Intro überspringen | **beliebige Taste** (außer F11) oder Mausklick | direkt ins Hauptmenü | – |
+| Fisch-Kanone (nur Arena) | **linke Maustaste** halten, zielen mit der **Maus** | Fisch-Schuss zum Mauszeiger | 0,35 s |
 | Match verlassen | **Esc** zweimal | | – |
 
 **Battle Cry per Taste:** E halten lädt auf, Loslassen brüllt. Kurz = Grunzen, länger = Brüllen, ganz lang (ca. 1 s) = **Urschrei**.
@@ -170,6 +172,22 @@ Erneutes Einsammeln startet die 8 Sekunden neu, verschiedene Power-ups wirken gl
 
 **Punkte:** 3 für den Rundensieg, 1 für jedes Walross, das du zuletzt berührt hast (in den letzten 6 Sekunden), bevor es ins Wasser fiel.
 
+## 6b. Spielmodus „Battle-Cry-Arena“
+
+Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung. Wer als **letztes Walross steht**, gewinnt die Runde. Wer zuerst **3 Runden** gewinnt, gewinnt das Match (höchstens 9 Runden). In der Lobby unter **Spielmodus** auswählen.
+
+- **Leben:** Jedes Walross hat **100 Lebenspunkte** (Balken über dem Kopf, eigene Zahl oben links). Wer auf null ist, scheidet aus und schaut bis zum Rundenende zu – Wiederbelebung gibt es erst in der nächsten Runde.
+- **Zielen:** Das Walross schaut immer zum **Mauszeiger** (Fadenkreuz), auch im Stehen. Laufen mit **WASD**, der **Sprint** geht in Laufrichtung.
+- **Fisch-Kanone:** **Linke Maustaste** halten – alle 0,35 s fliegt ein Fisch (10 Schaden, kleiner Stoß, Reichweite 870 Pixel). Fische fliegen nicht durch Eisblöcke, und man trifft sich nie selbst. Beim Ausrutschen, Ankern und Brüllen schießt man nicht.
+- **Eis:** In der Arena ist das Eis griffig – die Walrosse sind flinker und rutschen kaum.
+- **Frostring:** Ab **Sekunde 60** zieht sich ein Frostkreis um die Mitte zusammen; nach 45 Sekunden (Sekunde 105) ist die sichere Zone weg. Außerhalb kostet es **8 Leben pro Sekunde**. So endet jede Runde.
+- **Battle Cry, Hieb, Anker** funktionieren wie auf der Eisscholle (die Druckwelle schubst, macht aber keinen Schaden).
+- **Ende:** Nach dem letzten Abschuss läuft die Runde noch 1 Sekunde weiter (ohne Schaden), dann kommt der Punktestand. Fallen die letzten beiden im selben Moment, ist es ein Unentschieden.
+
+**Punkte:** 3 für den Rundensieg, 1 für jeden Abschuss (wer den letzten Treffer setzt). Am Matchende zeigt die Statistik **Abschüsse** und **Schaden**. Siege und Punkte zählen wie gewohnt zur Abend-Wertung.
+
+Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
+
 ## 7. Mit mehreren Instanzen auf einem PC testen
 
 **Im Editor:** Menü **Debug → Customize Run Instances …** (in der deutschen Oberfläche sinngemäß „Ausführungsinstanzen anpassen“) → mehrere Instanzen aktivieren, Anzahl z. B. **3**. Dann startet F5 drei Fenster. In einem hosten, in den anderen per IP `127.0.0.1` beitreten.
@@ -188,6 +206,7 @@ start "" %GODOT% --path . -- --profil=kalle --name=Kalle --join=127.0.0.1
 | --- | --- |
 | `--name=Horst` | Spielername |
 | `--host` | sofort hosten |
+| `--modus=arena` | nur mit `--host`: diesen Spielmodus wählen (ID aus `config/spielmodi.cfg`; ohne: der erste, also die Eisscholle) |
 | `--join=IP` | sofort beitreten |
 | `--autostart=3` | Host startet das Match, sobald 3 Spieler da sind |
 | `--autostart-delay=30` | … aber erst 30 Sekunden danach |
@@ -224,10 +243,20 @@ rem Zufallsevents: Schalter, Takt 16–24 s, Orca/Schneesturm/Robben auf allen S
 %GODOT% --headless --path . -s res://tests/test_ereignisse.gd
 rem Power-ups: Schalter, Auslegen auf allen Schollen, Einsammeln, alle vier Wirkungen, Ablauf nach 8 s
 %GODOT% --headless --path . -s res://tests/test_powerups.gd
+rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reichweite), Abschuss, Doppel-K.-o., Frostring, Bots, Zielen
+%GODOT% --headless --path . -s res://tests/test_arena.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
 %GODOT% --path . -s res://tests/test_walross_bild.gd
+```
+
+**Arena mit Bots** (Host und zwei Clients ohne Fenster; alle drei schreiben dieselben `[Arena]`-Zeilen):
+
+```bat
+start "" %GODOT% --headless --path . -- --profil=horst --name=Horst --host --modus=arena --autostart=3 --bot --mode-set=siege_fuer_match:2,frost_ab:20.0 --quit=120
+start "" %GODOT% --headless --path . -- --profil=erna  --name=Erna  --join=127.0.0.1 --bot --quit=120
+start "" %GODOT% --headless --path . -- --profil=kalle --name=Kalle --join=127.0.0.1 --bot --quit=120
 ```
 
 **Lasttest** mit 12 Instanzen (dauert gut 3½ Minuten, braucht Python 3):
@@ -287,7 +316,7 @@ sudo ufw allow 24680:24681/udp
 
 ## 10. Einstellungen anpassen
 
-**Spielregeln** (Rundenzahl, Zeiten, Schollengröße …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
+**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost und Fisch-Kanone …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
 **Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`, `powerups=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
@@ -317,7 +346,7 @@ Was Mitspieler dir schicken (ihr Skin, ihre Schreie, ihr Foto), liegt nur im Arb
 core/                 Gemeinsamer Kern (für alle Spielmodi)
   network.gd          Hosten, Beitreten, Spielerliste (Autoload „Network“)
   lan_discovery.gd    Spiele im LAN finden (Autoload „LanDiscovery“)
-  input_sync.gd       Tasten → Host (Autoload „InputSync“)
+  input_sync.gd       Tasten, Zielpunkt der Maus → Host (Autoload „InputSync“)
   microphone.gd       Mikrofon, Brüll-Test, Schrei-Erkennung (Autoload „Mic“)
   extras/extras.gd    Eigene Extras (Skin, Stimme, Foto) laden und an alle verteilen (Autoload „Extras“)
   extras/voice_clip.gd  Aufnahmen aufbereiten, prüfen, abspielbar machen
@@ -336,6 +365,10 @@ modes/
   eisscholle/         Spielmodus „Eisscholle“
     events/           Zufallsevents (Ablaufsteuerung, Orca, Schneesturm, Robbenparade)
     power_ups.gd      Power-up-Fische (Hering, Blubber-Schicht, Spikes, Megafon)
+  arena/              Spielmodus „Battle-Cry-Arena“
+    arena_map.gd      Karte (16:9, Eisblöcke, Wände, Startplätze)
+    arena_weapons.gd  Fisch-Kanone (Schüsse, Treffer)
+    arena_overlay.gd  Lebensbalken, Frostring, Fadenkreuz
 ui/                   Intro (Startszene), Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“,
                       Siegerehrung (award_ceremony), Spieler-Porträt (player_portrait.gd)
 assets/titelbild.png  Titelbild (Intro, Hauptmenü, Programmsymbol)
@@ -357,15 +390,15 @@ tools/                Hilfsskripte (Sounds, Stimme und Musik erzeugen)
 
 Am Kern muss dafür **nichts** geändert werden:
 
-1. Ordner `modes/<id>/` anlegen, z. B. `modes/arena/`.
-2. Darin eine Szene `arena.tscn` mit einem Skript, das mit `extends GameMode` beginnt. Am einfachsten `modes/eisscholle/` kopieren und umbauen.
+1. Ordner `modes/<id>/` anlegen, z. B. `modes/rennen/`.
+2. Darin eine Szene `rennen.tscn` mit einem Skript, das mit `extends GameMode` beginnt. Am einfachsten `modes/eisscholle/` kopieren und umbauen.
 3. In `config/spielmodi.cfg` einen Abschnitt ergänzen:
 
    ```ini
-   [arena]
-   name="Arena"
+   [rennen]
+   name="Rennen"
    beschreibung="Kurze Beschreibung für die Lobby."
-   szene="res://modes/arena/arena.tscn"
+   szene="res://modes/rennen/rennen.tscn"
    siege_fuer_match=5
    ; optional: Einstellungen, die der Host in der Lobby wählt
    lobby_optionen=[{"key": "turbo", "name": "Turbo"}]
@@ -386,6 +419,11 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 | `callout.emit(key)` | Host, jederzeit | Ansager-Ruf bei allen, z. B. `"doppel_platsch"` (Schlüssel aus `config/stimme.cfg`) |
 | `end_round()` | Host | aufräumen |
 | `is_match_over(...)` | Host | optional: eigene Regel fürs Matchende |
+| `get_abilities()` | alle PCs | optional: eigene Fähigkeiten-Zeile im HUD (`{"key", "label", "ready"}`; leer = die vier Standard-Fähigkeiten) |
+| `get_charge()` | alle PCs | optional: eigener Ladebalken 0..1 (-1 = Taste-E-Balken) |
+| `get_stat_columns()` | alle PCs | optional: eigene Spalten der Statistik am Matchende, z. B. `[["Abschüsse", "abschuesse"]]` |
+
+**Bausteine für Shooter-Modi:** Jede Eingabe enthält `aim` (Zielpunkt der Maus in Weltkoordinaten) und `fire` (linke Maustaste) – immer mit `input.get("fire", false)` lesen, Bots liefern sie nicht unbedingt. Mit `walrus.face_aim = true` schaut das Walross zum Zielpunkt, `walrus.knock_out()` lässt es ohne Wasser ausscheiden, `herd.splash_on_death = false` schaltet den Platscher dabei ab und `herd.bot_extra` ergänzt die Bot-Eingabe (z. B. Zielen). Vorbild: `modes/arena/`.
 
 Die Walrosse bringt man mit dem fertigen Baustein `core/walrus/walrus_herd.gd` (Knoten *WalrusHerd*) ins Spiel – siehe `modes/eisscholle/eisscholle.tscn`.
 

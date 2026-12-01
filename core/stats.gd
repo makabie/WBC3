@@ -12,6 +12,8 @@ extends Node
 ##   lautester_schrei   – lautester Mikrofon-Schrei in dB (-100 = nie per Mikro)
 ##   urschreie          – Battle Cries der Stufe 3
 ##   fische             – als Geister-Möwe abgeworfene Fische
+##   abschuesse         – Gegner ausgeschaltet (Arena)
+##   schaden            – an Gegnern verursachter Schaden (Arena)
 
 signal changed
 
@@ -23,6 +25,8 @@ const DEFAULTS := {
 	"urschreie": 0,
 	"lautester_schrei": -100.0,
 	"fische": 0,
+	"abschuesse": 0,
+	"schaden": 0,
 }
 
 ## Peer-ID → { Wertname: Zahl }
