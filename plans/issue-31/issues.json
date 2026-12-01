@@ -1,0 +1,23 @@
+[
+  {
+    "key": "rennen",
+    "title": "Bauchrutsch-Rennen 1/3: Spielbares Rennen",
+    "body": "Liefert den neuen Modus `modes/rennen/` mit der Strecke Gletscherring (Schneewände), Umlauf- und Platzwertung, Startaufstellung, Zieleinlauf, Nachlauf und Zeitlimit, mitfahrender Kamera, Minikarte, Lobby-Option „Umläufe“ und Renn-Bots. Im Kern kommen nur `Walrus.place_at()` und der Haken `WalrusHerd.bot_driver` dazu.\n\nAbnahme: Der Modus ist in der Lobby wählbar und mit 2–12 Spielern bis zum Matchende spielbar; Host und Clients zeigen denselben Rennstand. `tests/test_rennen.gd` und alle vorhandenen Headless-Tests sind grün, das README beschreibt den Modus.",
+    "plan_anchor": "rennen",
+    "blocked_by": []
+  },
+  {
+    "key": "schrei-bremse",
+    "title": "Bauchrutsch-Rennen 2/3: Battle Cry bremst die Vorderen aus",
+    "body": "Im Rennen bremst ein Battle Cry alle Walrosse, die in Reichweite vor dem Schreier fahren (drei Stufen, Immunität danach), und kostet den Schreier kein Tempo. Dafür bekommt der Kern die Haken `cry_effect` und `cry_radius` sowie `Walrus.brake()`; ohne Haken wirkt die Druckwelle wie bisher.\n\nAbnahme: Die Schrei-Tests in `tests/test_rennen.gd` sind grün, gebremste Walrosse sind auf allen PCs erkennbar, die Eisscholle verhält sich unverändert.",
+    "plan_anchor": "schrei-bremse",
+    "blocked_by": ["rennen"]
+  },
+  {
+    "key": "hindernisse",
+    "title": "Bauchrutsch-Rennen 3/3: Eisberge, Wasser, Fischschwärme und drei Strecken",
+    "body": "Ergänzt Eisberge, offene Kanten und Wasserlöcher mit Rückkehr auf die Strecke (`Walrus.revive()`), Blankeis und pendelnde Fischschwärme, dazu die Strecken Robbenbucht und Eisbergpass. In der Lobby gibt es die Streckenwahl (auch „Zufall“) und das Häkchen „Hindernisse“.\n\nAbnahme: Alle drei Strecken erfüllen die Bauregeln und lassen sich von Bots zu Ende fahren; Stürze, Fische und Eisberge wirken wie im Plan. `tests/test_rennen.gd` und `tests/test_lobby_optionen.gd` sind grün.",
+    "plan_anchor": "hindernisse",
+    "blocked_by": ["schrei-bremse"]
+  }
+]
