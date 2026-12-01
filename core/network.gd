@@ -114,6 +114,31 @@ func player_name(peer_id: int) -> String:
 	return info.get("name", "???")
 
 
+## Farbindex eines Spielers (auch nach dem Verlassen), -1 = unbekannt.
+func player_color_index(peer_id: int) -> int:
+	var info: Dictionary = players.get(peer_id, _known_players.get(peer_id, {}))
+	return info.get("color", -1)
+
+
+## Eindeutiger Name unter den verbundenen Spielern (ohne Groß-/Kleinschreibung):
+## Das zweite „Walross“ heißt „Walross 2“. Höchstens MAX_NAME_LENGTH Zeichen –
+## bei Bedarf wird der Name vor der Nummer gekürzt.
+func unique_name(wanted: String) -> String:
+	var taken := {}
+	for info in players.values():
+		taken[str(info["name"]).to_lower()] = true
+	if not taken.has(wanted.to_lower()):
+		return wanted
+	var number := 2
+	while true:
+		var suffix := " %d" % number
+		var candidate := wanted.substr(0, MAX_NAME_LENGTH - suffix.length()).strip_edges() + suffix
+		if not taken.has(candidate.to_lower()):
+			return candidate
+		number += 1
+	return wanted
+
+
 ## Neues Spiel hosten. Gibt OK oder einen Fehlercode zurück.
 func host_game(player_name_text: String) -> Error:
 	leave()
@@ -285,7 +310,8 @@ func _register(player_name_text: String, version: String, wish: int = -1) -> voi
 			if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 				multiplayer.multiplayer_peer.disconnect_peer(sender))
 		return
-	players[sender] = {"name": _clean_name(player_name_text), "color": _free_color(wish)}
+	# Namen sind je Lobby eindeutig – die Abend-Wertung (Evening) zählt nach Namen.
+	players[sender] = {"name": unique_name(_clean_name(player_name_text)), "color": _free_color(wish)}
 	print("[Netzwerk] %s ist beigetreten (ID %d)" % [players[sender]["name"], sender])
 	_sync_players.rpc(players)
 	_sync_lobby.rpc_id(sender, lobby_mode_id, lobby_options)

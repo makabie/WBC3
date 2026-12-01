@@ -41,7 +41,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 
 1. Godot starten → **Importieren** → die Datei `project.godot` in diesem Ordner auswählen → **Importieren & Bearbeiten**.
 2. Beim ersten Öffnen liest Godot alle Dateien ein (dauert einen Moment).
-3. **F5** (oder ▶ oben rechts) startet das Spiel mit dem Hauptmenü.
+3. **F5** (oder ▶ oben rechts) startet das Spiel: Erst läuft das **Intro** (rund 40 s, mit Erzählerstimme, Untertiteln und Musik, am Ende das Titelbild), danach kommt das Hauptmenü. **Jede Taste** (außer F11) oder ein Mausklick überspringt das Intro.
 4. **Steuerung allein ausprobieren:** Im Dateisystem-Dock (unten links) `core/walrus/sandbox.tscn` öffnen und **F6** drücken. Das ist der **Übungsplatz**: Du spielst gegen 3 dumme Bots, ganz ohne Netzwerk.
 
 ## 3. Hosten und beitreten
@@ -71,6 +71,22 @@ Alles wird sofort auf deinem PC gespeichert und automatisch an die Mitspieler ge
 
 Nach dem Match geht es automatisch zurück in die Lobby. Wer mitten im Match geht, scheidet aus – das Spiel läuft für die anderen weiter.
 
+**Namen sind eindeutig:** Gibt es einen Namen schon (Groß-/Kleinschreibung egal), hängt der Host eine Nummer an – das zweite „Walross“ heißt „Walross 2“.
+
+### Abend-Wertung & Siegerehrung
+
+Der Host zählt alle Matches des Abends zusammen: Matchsiege, Rundensiege, Punkte, Rausschubser, Selbst-Platscher, geworfene Fische (als Geister-Möwe) und den lautesten Schrei. Gezählt wird **nach Spielername** – wer sich neu verbindet, behält seine Werte, solange er denselben Namen benutzt. Wer mitten am Abend seinen Namen ändert, bekommt eine zweite Zeile. Bricht ein Match ab („Zu wenige Walrosse übrig!“), zählen Punkte und Statistik, aber kein Matchsieg.
+
+**Siegerehrung starten** kann nur der Host: auf dem Endbildschirm eines Matches (neben „Zurück zur Lobby“) oder in der Lobby (sobald mindestens ein Match gewertet ist). Alle PCs zeigen dann:
+
+1. die vier **Sonderpreise**: lautester Schrei (mit dem eigenen Urschrei, falls aufgenommen), meiste Rausschubser, meiste Selbst-Platscher, fleißigste Geister-Möwe – bei Gleichstand teilen sich alle den Preis, ohne Wert heißt es „nicht vergeben“,
+2. das **Podest** mit Platz 3, 2 und 1,
+3. den **Walross-Häuptling des Abends** mit Konfetti. Rangfolge: Matchsiege, dann Rundensiege, dann Punkte, bei völligem Gleichstand alphabetisch.
+
+Am Schluss stehen Podest und alle Preise gemeinsam auf dem Schirm. Der Host bringt alle mit **„Zurück zur Lobby“** zurück, andere verlassen mit zweimal **Esc**. Während der Siegerehrung kann niemand neu beitreten.
+
+**„Neuer Abend“** (Lobby, nur Host, mit Rückfrage) löscht die Wertung. Der Stand wird nach jedem Match gespeichert (siehe [Abschnitt 10](#10-einstellungen-anpassen)), übersteht also einen Absturz; ist er älter als 12 Stunden, beginnt automatisch ein neuer Abend.
+
 ## 4. Steuerung
 
 | Aktion | Taste | Wirkung | Abklingzeit |
@@ -81,6 +97,7 @@ Nach dem Match geht es automatisch zurück in die Lobby. Wer mitten im Match geh
 | Bremsen / Ankern | **Shift** | Stark bremsen, kurz unbeweglich und schwer zu schubsen | 2 s |
 | Battle Cry | **Mikrofon** oder **E** | Druckwelle im Kreis – je lauter, desto stärker | 8 s |
 | Vollbild | **F11** | an/aus | – |
+| Intro überspringen | **beliebige Taste** (außer F11) oder Mausklick | direkt ins Hauptmenü | – |
 | Match verlassen | **Esc** zweimal | | – |
 
 **Battle Cry per Taste:** E halten lädt auf, Loslassen brüllt. Kurz = Grunzen, länger = Brüllen, ganz lang (ca. 1 s) = **Urschrei**.
@@ -163,8 +180,11 @@ start "" %GODOT% --path . -- --profil=kalle --name=Kalle --join=127.0.0.1
 | `--mode-set=siege_fuer_match:2,schrumpfen_ab:5.0,scholle:donut` | Modus-Einstellungen überschreiben (kürzere Testrunden). Wirkt nur beim Host – er schickt die Einstellungen an alle |
 | `--quit=60` | nach 60 Sekunden beenden (auch mitten im Match) |
 | `--screenshot=bild.png --screenshot-delay=5` | Bildschirmfoto speichern |
+| `--intro` | Intro trotzdem zeigen (z. B. mit `--screenshot=intro.png --screenshot-delay=38` für das Titelbild) |
 
 Mit `--headless` vor dem `--` laufen Instanzen ganz ohne Fenster (z. B. als Bots).
+
+Mit irgendeinem Test-Argument oder mit `--headless` startet das Spiel ohne Intro direkt im Hauptmenü – Tests und Bots bleiben so schnell.
 
 **Automatische Tests:**
 
@@ -175,6 +195,10 @@ rem Ansager: Warteschlange, Sperrzeiten, alle Rufe im Modus Eisscholle
 %GODOT% --headless --path . -s res://tests/test_ansager.gd
 rem Extras: Skin, Stimme, Foto, Speichern, Verteilen, Farbwünsche
 %GODOT% --headless --path . -s res://tests/test_extras.gd
+rem Abend-Wertung und Siegerehrung: Addieren, Namen, Preise, Speichern, Podest
+%GODOT% --headless --path . -s res://tests/test_abend.gd
+rem Intro: Hauptszene, Dauer, Bilder und Texte, Titelbild, Überspringen (nicht mit F11)
+%GODOT% --headless --path . -s res://tests/test_intro.gd
 rem Lobby-Optionen: Standardwerte, ungültige Werte, fertige Match-Einstellungen
 %GODOT% --headless --path . -s res://tests/test_lobby_optionen.gd
 rem Schollen: Klassisch wie bisher, Donut-Loch, Treibeis-Drift und Sprung, Startplätze für 2–12 Spieler
@@ -254,6 +278,8 @@ sudo ufw allow 24680:24681/udp
 - Linux: `~/.local/share/godot/app_userdata/Walross Battle Cry/einstellungen.cfg`
 - Mit `--profil=NAME` stattdessen im Unterordner `profile/NAME/`
 
+**Abend-Wertung** (nur auf dem Host): `abend.cfg` im selben Ordner. Löschen oder „Neuer Abend“ in der Lobby = neuer Abend.
+
 Einmal gestaltet, gilt dein Walross (Farbwunsch, Hut, Brille, Schnurrbart, Titel, Stimme, Foto) in **allen Spielmodi** – auch in künftigen. Es gibt genau ein Walross pro PC (bzw. pro `--profil`), keine Varianten je Modus.
 
 **Eigene Aufnahmen** (Reiter „Stimme“) liegen daneben im Unterordner `extras/` als `schrei_1.pcm` … `platsch_schrei.pcm` (rohes 16-Bit-PCM, mono, 22 050 Hz). Löschen = Standard-Sound.
@@ -275,7 +301,8 @@ core/                 Gemeinsamer Kern (für alle Spielmodi)
   extras/extras.gd    Eigene Extras (Skin, Stimme, Foto) laden und an alle verteilen (Autoload „Extras“)
   extras/voice_clip.gd  Aufnahmen aufbereiten, prüfen, abspielbar machen
   extras/face_photo.gd  Foto laden, zuschneiden, prüfen, als Textur bereitstellen
-  stats.gd            Statistik (Autoload „Stats“)
+  stats.gd            Statistik eines Matches (Autoload „Stats“)
+  evening.gd          Abend-Wertung über alle Matches, startet die Siegerehrung (Autoload „Evening“)
   sfx.gd              Soundeffekte (Autoload „Sfx“)
   announcer.gd        Ansager- und Erzählerstimme mit Untertiteln (Autoload „Announcer“)
   music.gd            Musik (Autoload „Music“)
@@ -286,7 +313,10 @@ core/                 Gemeinsamer Kern (für alle Spielmodi)
   effects/            Effekte (Druckwellen-Ringe)
 modes/
   eisscholle/         Spielmodus „Eisscholle“
-ui/                   Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“
+ui/                   Intro (Startszene), Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“,
+                      Siegerehrung (award_ceremony), Spieler-Porträt (player_portrait.gd)
+assets/titelbild.png  Titelbild (Intro, Hauptmenü, Programmsymbol)
+assets/intro/         Bilder des Intros (bild_1.svg … bild_5.svg; eigene bild_N.png/.jpg gehen vor)
 assets/sounds/        Sounds
 assets/voice/         Gesprochene Texte (erzeugt von tools/stimme_erzeugen.py)
 assets/music/         Musik (erzeugt von tools/musik.py)
@@ -393,3 +423,5 @@ Danach Godot einmal öffnen (oder `%GODOT% --headless --path . --import`), damit
 | Gesprochene Texte (`assets/voice/`) | mit dieser Stimme aus `config/stimme.cfg` erzeugt | Teil des Projekts |
 | Musik (`assets/music/`) | `tools/musik.py`, synthetisch | Teil des Projekts |
 | Soundeffekte (`assets/sounds/`) | `tools/platzhalter_sounds.py`, synthetisch | Teil des Projekts |
+| Titelbild (`assets/titelbild.png`) | eigenes Bild des Projekts | Teil des Projekts |
+| Intro-Bilder (`assets/intro/`) | eigene Zeichnungen (SVG, nur Formen und Verläufe) | Teil des Projekts |

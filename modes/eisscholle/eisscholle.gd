@@ -323,6 +323,7 @@ func _update_gulls(delta: float) -> void:
 			var island := floe.island_at(gull["pos"])
 			var local: Vector2 = gull["pos"] - floe.islands[island]["center"] if island >= 0 else gull["pos"]
 			_spawn_fish.rpc(_next_fish_id, island, local, id)
+			Stats.add(id, "fische")
 			_next_fish_id += 1
 
 
