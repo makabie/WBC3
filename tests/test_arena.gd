@@ -1,6 +1,7 @@
 extends SceneTree
 ## Automatischer Test der Battle-Cry-Arena (Paket 1: Karte, Leben, Runden,
-## Frostring, Fisch-Kanone, Bots) und der modusneutralen Kern-Haken.
+## Frostring, Fisch-Kanone, Bots; Paket 2: Brüll-Super) und der
+## modusneutralen Kern-Haken.
 ## Start: Godot_console.exe --headless --path . -s res://tests/test_arena.gd
 ##
 ## Der Modus läuft ohne Netzwerk (Host = dieser PC). Die Uhr wird von Hand
@@ -26,6 +27,15 @@ func _initialize() -> void:
 	_test_damage_rules()
 	_test_bots()
 	await _test_face_aim()
+	_test_roar_input()
+	_test_roar_charge_speed()
+	_test_roar_vulnerable()
+	_test_roar_gap()
+	_test_roar_levels()
+	_test_roar_fizzle_and_pause()
+	_test_roar_no_double_cry()
+	_test_roar_sync_and_bots()
+	_test_roar_mode_switch()
 
 	root.get_node("Network").players = {}
 	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
@@ -427,6 +437,317 @@ func _test_face_aim() -> void:
 	a._physics_process(STEP)
 	_check(is_equal_approx(a.facing, before), "Beim Ausrutschen dreht es nicht")
 	_done(mode)
+
+
+# ---------------------------------------------------------------------------
+# Paket 2: Brüll-Super
+# ---------------------------------------------------------------------------
+
+## Eingabe „brüllt mit Stärke strength“ (0 = still) für Walross id.
+func _set_roar(id: int, strength: float, db: float = 0.0, extra: Dictionary = {}) -> void:
+	var input := {"dir": Vector2.ZERO, "sprint": false, "tusk": false, "anchor": false,
+		"roar": strength, "roar_db": db}
+	input.merge(extra, true)
+	root.get_node("InputSync").set_input(id, input)
+
+
+## Uhr weiterstellen (Sekunden, in STEP-Schritten).
+func _run(mode: Node, seconds: float) -> void:
+	for i in roundi(seconds / STEP):
+		mode.tick(STEP)
+
+
+## Zwei Walrosse oben nebeneinander im Abstand dist (freie Sicht).
+func _place_pair(mode: Node, dist: float) -> void:
+	var top: float = mode.map.rect.position.y + 60.0
+	_walrus(mode, 1).position = Vector2(-dist / 2.0, top)
+	_walrus(mode, 2).position = Vector2(dist / 2.0, top)
+
+
+func _test_roar_input() -> void:
+	print("Brüll-Super: Eingabe")
+	var input_sync: Node = root.get_node("InputSync")
+	_check(input_sync.EMPTY_INPUT.get("roar") == 0.0 and input_sync.EMPTY_INPUT.get("roar_db") == 0.0,
+		"EMPTY_INPUT hat roar und roar_db")
+	_check(not input_sync.hold_roar, "hold_roar ist standardmäßig aus")
+	input_sync.clear()
+	input_sync._receive_input(Vector2.ZERO, 0, Vector2.ZERO, 3.0, -120.0)
+	var got: Dictionary = input_sync.get_input(0)
+	_check(got.get("roar") == 1.0 and got.get("roar_db") == -80.0, "Host begrenzt roar (0..1) und roar_db (−80..0)")
+	input_sync._receive_input(Vector2.ZERO, 0, Vector2.ZERO, NAN, INF)
+	got = input_sync.get_input(0)
+	_check(got.get("roar") == 0.0 and got.get("roar_db") == 0.0, "Nicht endliche Brüllwerte werden 0")
+	input_sync._receive_input(Vector2.ZERO, 0, Vector2.ZERO, 0.55, -9.0)
+	got = input_sync.get_input(0)
+	_check(is_equal_approx(got.get("roar"), 0.55) and got.get("roar_db") == -9.0, "Brüllstärke und Pegel kommen an")
+	input_sync.clear()
+	var mode := _make_mode(2)
+	_check(input_sync.hold_roar, "Arena schaltet hold_roar an")
+	_check(not mode.herd.battle_cry_enabled, "Arena: Battle Cry der Herde ruht")
+	input_sync.clear()
+	_check(input_sync.hold_roar, "InputSync.clear() lässt hold_roar an")
+	_done(mode)
+	_check(not input_sync.hold_roar, "Nach der Arena ist hold_roar wieder aus")
+
+
+## Wie lange (s) dauert volle Ladung bei dieser Brüllstärke?
+func _time_to_full(strength: float) -> float:
+	var mode := _make_mode(2)
+	_place_pair(mode, 800.0)
+	var t := 0.0
+	_set_roar(1, strength)
+	while mode.roar.get_charge(1) < 1.0 and t < 20.0:
+		mode.tick(STEP)
+		t += STEP
+	_done(mode)
+	return t
+
+
+func _test_roar_charge_speed() -> void:
+	print("Brüll-Super: Ladetempo")
+	var quiet := _time_to_full(0.4)
+	var key := _time_to_full(0.7)
+	var loud := _time_to_full(1.0)
+	_check(absf(loud - 2.5) < 0.06, "Urschrei-Lautstärke (1,0): voll nach 2,5 s (%.2f)" % loud)
+	_check(absf(key - 2.5 / 0.7) < 0.06, "Taste E (0,7): voll nach gut 3,5 s (%.2f)" % key)
+	_check(absf(quiet - 2.5 / 0.4) < 0.06, "Leises Grunzen (0,4): voll nach rund 6 s (%.2f)" % quiet)
+	_check(loud < key and key < quiet, "Lauter lädt schneller")
+
+
+func _test_roar_vulnerable() -> void:
+	print("Brüll-Super: Verwundbarkeit")
+	var mode := _make_mode(2)
+	_place_pair(mode, 300.0)
+	var a: Node = _walrus(mode, 1)
+	mode.deal_damage(a, 10.0, 2, "Test")
+	_check(mode.health[1] == 90.0, "Ohne Laden: normaler Schaden")
+	_set_roar(1, 1.0, 0.0, {"fire": true, "aim": _walrus(mode, 2).position, "dir": Vector2.RIGHT})
+	mode.tick(STEP)
+	_check(mode.roar.is_charging(1), "Brüllen lädt")
+	_check(a.roar_time > 0.0 and a.get_flags() & a.FLAG_ROAR != 0,
+		"Wer lädt, steht still (roar_time gesetzt, für alle sichtbar)")
+	_run(mode, 0.5)
+	_check(mode.weapons.shots.is_empty(), "Wer lädt, schießt nicht")
+	_check(not mode.can_use_weapons(a), "Waffen gesperrt beim Laden")
+	mode.deal_damage(a, 10.0, 2, "Test")
+	_check(mode.health[1] == 75.0, "Beim Laden 1,5-facher Schaden (%s)" % mode.health[1])
+	_check(root.get_node("Stats").get_value(2, "schaden") == 25, "Statistik zählt den echten Schaden")
+	var b: Node = _walrus(mode, 2)
+	mode.deal_damage(b, 10.0, 1, "Test")
+	_check(mode.health[2] == 90.0, "Nur der Ladende ist verwundbar")
+	_done(mode)
+
+
+func _test_roar_gap() -> void:
+	print("Brüll-Super: Luftholen")
+	var mode := _make_mode(2)
+	_place_pair(mode, 800.0)
+	var a: Node = _walrus(mode, 1)
+	_set_roar(1, 1.0)
+	_run(mode, 0.5)
+	var charge: float = mode.roar.get_charge(1)
+	_set_roar(1, 0.0)
+	_run(mode, 0.2)
+	_check(mode.roar.is_charging(1), "Lücke 0,2 s: Ladung bleibt")
+	_check(a.roar_time > 0.0, "In der Lücke weiter still und verwundbar")
+	_check(is_equal_approx(mode.roar.get_charge(1), charge), "In der Lücke lädt nichts dazu")
+	_set_roar(1, 1.0)
+	_run(mode, 0.5)
+	_check(mode.roar.get_charge(1) > charge, "Danach lädt es weiter (%.2f)" % mode.roar.get_charge(1))
+	_set_roar(1, 0.0)
+	_run(mode, 0.3)
+	_check(not mode.roar.is_charging(1), "Lücke 0,3 s: Super wird ausgelöst")
+	_check(a.cry_cd > 5.0, "Danach Pause des Supers (%.1f s)" % a.cry_cd)
+	_done(mode)
+
+
+func _test_roar_levels() -> void:
+	print("Brüll-Super: Stufen")
+	# Ladung (Sekunden bei Stärke 1,0) → erwartete Stufe und Schaden
+	var cases := [[0.9, 1, 20.0], [1.8, 2, 40.0], [2.6, 3, 65.0]]
+	for case in cases:
+		var mode := _make_mode(3)
+		var performed := []
+		mode.herd.battle_cry_performed.connect(func(id, level, db): performed.append([id, level, db]))
+		_place_pair(mode, 150.0)
+		var c: Node = _walrus(mode, 3)
+		c.position = _walrus(mode, 1).position + Vector2(0, 600) # weit weg
+		var top: float = mode.map.rect.position.y + 60.0
+		_set_roar(1, 1.0, -9.0)
+		_run(mode, case[0])
+		mode.weapons.add_shot(77, Vector2(-20, top - 30), Vector2(0, 1), 2) # gegnerischer Schuss in der Nähe
+		mode.weapons.add_shot(78, Vector2(-130, top - 30), Vector2(0, 1), 1) # eigener Schuss
+		_set_roar(1, 0.0)
+		_run(mode, 0.3)
+		var dealt: float = 100.0 - mode.health[2]
+		_check(performed.size() == 1 and performed[0][1] == case[1],
+			"%.1f s geladen: Stufe %d (%s)" % [case[0], case[1], performed])
+		_check(is_equal_approx(dealt, case[2]), "Stufe %d: %d Schaden (%s)" % [case[1], case[2], dealt])
+		_check(mode.health[1] == 100.0 and mode.health[3] == 100.0, "Stufe %d: Brüller und Entfernte heil" % case[1])
+		_check(not mode.weapons.shots.has(77) and mode.weapons.shots.has(78),
+			"Stufe %d: Welle löscht gegnerische Schüsse, nicht die eigenen" % case[1])
+		_check(performed.size() == 1 and performed[0][2] == -9.0, "Lautester Pegel geht an Statistik und Signal")
+		_done(mode)
+	# Durch Wände: der mittlere Block steht dazwischen
+	var mode := _make_mode(2)
+	_walrus(mode, 1).position = Vector2(-160, 0)
+	_walrus(mode, 2).position = Vector2(160, 0)
+	_set_roar(1, 1.0)
+	_run(mode, 2.6)
+	_set_roar(1, 0.0)
+	_run(mode, 0.3)
+	_check(mode.health[2] == 35.0, "Die Schallwelle geht durch Wände (%s)" % mode.health[2])
+	_check(root.get_node("Stats").get_value(1, "battle_cries") == 1, "Super zählt als Battle Cry")
+	_done(mode)
+
+
+func _test_roar_fizzle_and_pause() -> void:
+	print("Brüll-Super: Verpuffen, Pause, Ausrutschen")
+	var mode := _make_mode(2)
+	var performed := []
+	mode.herd.battle_cry_performed.connect(func(id, level, db): performed.append(level))
+	_place_pair(mode, 150.0)
+	var a: Node = _walrus(mode, 1)
+	_set_roar(1, 1.0)
+	_run(mode, 0.5) # 20 %
+	_set_roar(1, 0.0)
+	_run(mode, 0.3)
+	_check(performed.is_empty() and mode.health[2] == 100.0, "Unter 35 % verpufft die Ladung")
+	_check(is_equal_approx(a.cry_cd, 1.0), "Verpuffen: 1 s Pause (%.2f)" % a.cry_cd)
+	_set_roar(1, 1.0)
+	_run(mode, 0.3)
+	_check(not mode.roar.is_charging(1), "In der Pause lädt nichts")
+	a.cry_cd = 0.0
+	_run(mode, 0.3)
+	_check(not mode.roar.is_charging(1), "Nach der Pause zählt erst neues Brüllen (durchgehalten: nichts)")
+	_set_roar(1, 0.0)
+	mode.tick(STEP)
+	_set_roar(1, 1.0)
+	mode.tick(STEP)
+	_check(mode.roar.is_charging(1), "Kurz still, dann brüllen: lädt wieder")
+	# Bei 100 % weiterhalten: bleibt verwundbar
+	_run(mode, 3.0)
+	_check(mode.roar.get_charge(1) == 1.0 and a.roar_time > 0.0, "Bei 100 % weiterhalten: bleibt geladen und still")
+	mode.deal_damage(a, 10.0, 2, "Test")
+	_check(mode.health[1] == 85.0, "… und verwundbar")
+	# Ausrutschen bricht ab
+	a.slip_time = 0.5
+	mode.tick(STEP)
+	_check(not mode.roar.is_charging(1) and performed.is_empty(), "Ausrutschen: Ladung weg, kein Super")
+	_check(is_equal_approx(a.cry_cd, 1.0), "Ausrutschen: 1 s Pause")
+	a.slip_time = 0.0
+	a.cry_cd = 0.0
+	# Sprint oder Anker verhindern den Beginn
+	_set_roar(1, 0.0)
+	mode.tick(STEP)
+	a.sprint_time = 0.3
+	_set_roar(1, 1.0)
+	mode.tick(STEP)
+	_check(not mode.roar.is_charging(1), "Beim Sprint beginnt kein Laden")
+	a.sprint_time = 0.0
+	mode.tick(STEP)
+	_check(mode.roar.is_charging(1), "Danach geht es los")
+	# Ausgeschieden: Ladung verschwindet still
+	mode.deal_damage(a, 200.0, 2, "Test")
+	mode.tick(STEP)
+	_check(not mode.roar.is_charging(1) and performed.is_empty(), "Ausgeschieden: Ladung weg, kein Super")
+	_done(mode)
+
+
+func _test_roar_no_double_cry() -> void:
+	print("Brüll-Super: kein doppelter Battle Cry")
+	var mode := _make_mode(2)
+	var input_sync: Node = root.get_node("InputSync")
+	var performed := []
+	var requested := []
+	mode.herd.battle_cry_performed.connect(func(id, level, db): performed.append(level))
+	input_sync.battle_cry_requested.connect(func(id, level, db): requested.append(level))
+	input_sync.active = true
+	input_sync.request_battle_cry(3, -5.0)
+	_check(requested.is_empty(), "request_battle_cry tut bei hold_roar nichts")
+	input_sync._receive_cry(3, -5.0)
+	_check(requested.is_empty(), "_receive_cry tut bei hold_roar nichts")
+	input_sync.active = false
+	var a: Node = _walrus(mode, 1)
+	mode.herd._on_battle_cry_requested(1, 3, 0.0)
+	_check(performed.is_empty() and a.cry_cd == 0.0, "Herde: Battle Cry ruht in der Arena")
+	_check(input_sync._cry_hold < 0.0, "Taste-E-Schrei ruht")
+	_place_pair(mode, 150.0)
+	_set_roar(1, 1.0)
+	_run(mode, 2.6)
+	_set_roar(1, 0.0)
+	_run(mode, 0.3)
+	_check(performed == [3], "Ein Super = genau ein Battle Cry (%s)" % [performed])
+	_done(mode)
+
+
+func _test_roar_sync_and_bots() -> void:
+	print("Brüll-Super: Anzeige und Bots")
+	var mode := _make_mode(3)
+	_place_pair(mode, 800.0)
+	_set_roar(2, 1.0)
+	_run(mode, 1.0)
+	var data: PackedFloat32Array = mode.roar.get_charges(mode.player_ids)
+	_check(data.size() == 3 and data[0] == 0.0 and absf(data[1] - 0.4) < 0.01, "Ladung geht ins Zustandspaket (%s)" % data)
+	mode.roar.reset()
+	mode._mode_state(1.0, PackedFloat32Array([100, 100, 100]), PackedFloat32Array([0.0, 0.0, 0.8]))
+	_check(is_equal_approx(mode.roar.get_charge(3), 0.8), "Clients übernehmen die Ladung für die Anzeige")
+	mode._mode_state(1.1, PackedFloat32Array([100, 100, 100]), PackedFloat32Array([0.0, 0.0, 0.0]))
+	_check(not mode.roar.is_charging(3), "Ladung 0 = lädt nicht mehr")
+	var overlay: Node = mode.get_node("Anzeige")
+	_check(overlay.charge_color(0.0) == Color.WHITE and overlay.charge_color(1.0).g < 0.5,
+		"Ring: weiß → gelb → rot")
+	var me: int = root.get_node("Network").my_id()
+	_check(mode.get_charge() == -1.0, "HUD-Balken aus, solange nicht geladen wird")
+	if mode.player_ids.has(me):
+		mode.roar.charges[me] = 0.5
+		_check(mode.get_charge() == 0.5, "HUD-Balken zeigt die eigene Ladung")
+		mode.roar.charges.erase(me)
+	var abilities: Array = mode.get_abilities()
+	_check(abilities[-1]["label"].begins_with("Brüll-Super"), "Fähigkeiten-Zeile zeigt den Brüll-Super")
+	_done(mode)
+
+	# Bots: brüllen nur, wenn niemand unter 300 px steht
+	mode = _make_mode(2)
+	_place_pair(mode, 200.0)
+	var roared := false
+	for i in 500:
+		if mode.herd._bot_input(1).get("roar", 0.0) > 0.0:
+			roared = true
+	_check(not roared, "Bot brüllt nicht, wenn ein Gegner nah ist")
+	_place_pair(mode, 800.0)
+	var strength := 0.0
+	for i in 2000:
+		strength = mode.herd._bot_input(1).get("roar", 0.0)
+		if strength > 0.0:
+			break
+	_check(strength >= 0.4 and strength <= 1.0, "Bot brüllt, wenn er allein ist (%.2f)" % strength)
+	var until: float = mode._bot_roars[1]["until"]
+	_check(until - mode.elapsed >= 2.0 and until - mode.elapsed <= 4.0, "Bot brüllt 2–4 s")
+	root.get_node("InputSync").set_input(1, mode.herd._bot_input(1))
+	mode.tick(STEP)
+	_check(mode.roar.is_charging(1), "Bot-Brüllen lädt im Tick")
+	_done(mode)
+
+
+## Arena → Eisscholle: danach funktioniert der Battle Cry wie bisher.
+func _test_roar_mode_switch() -> void:
+	print("Brüll-Super: danach Eisscholle")
+	var input_sync: Node = root.get_node("InputSync")
+	var mode := _make_mode(2)
+	_check(input_sync.hold_roar, "In der Arena: hold_roar an")
+	_done(mode)
+	_check(not input_sync.hold_roar, "Arena weg: hold_roar aus")
+	var floe: Node = load("res://modes/eisscholle/eisscholle.tscn").instantiate()
+	_check(floe.get_node("Herde").battle_cry_enabled, "Eisscholle: Battle Cry der Herde an")
+	floe.free()
+	var requested := []
+	input_sync.battle_cry_requested.connect(func(id, level, db): requested.append(level))
+	input_sync.active = true
+	input_sync.request_battle_cry(2, -10.0)
+	input_sync.active = false
+	_check(requested == [2], "Einzelschrei geht wieder an den Host (%s)" % [requested])
+	_check(input_sync._read_keyboard().get("roar") == 0.0, "Ohne hold_roar keine Brüllstärke in der Eingabe")
 
 
 func _check(ok: bool, text: String) -> void:

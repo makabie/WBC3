@@ -40,6 +40,10 @@ var bot_extra: Callable
 ## Aus: kein Platscher-Sound und -Ring beim Ausscheiden (Modi ohne Wasser).
 ## Auf allen PCs setzen (in setup_mode), der eigene Platsch-Schrei bleibt.
 var splash_on_death := true
+## Aus: Battle Cries (Druckwelle) ruhen ganz – angefragte Schreie und
+## Bot-Schreie tun nichts. Für Modi mit eigenem Brüllen (z. B. der
+## Brüll-Super der Arena). Auf dem Host in setup_mode setzen.
+var battle_cry_enabled := true
 
 ## Peer-ID → Walrus
 var walruses: Dictionary = {}
@@ -154,7 +158,7 @@ func _spawn(ids: PackedInt32Array, positions: Array, facings: Array) -> void:
 # ---------------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
-	if _local_bot and InputSync.active and randf() < 0.002:
+	if _local_bot and battle_cry_enabled and InputSync.active and randf() < 0.002:
 		InputSync.request_battle_cry(randi_range(1, 3), 0.0)
 	if not multiplayer.is_server() or walruses.is_empty():
 		return
@@ -189,6 +193,8 @@ func _snapshot(data: PackedFloat32Array) -> void:
 # ---------------------------------------------------------------------------
 
 func _on_battle_cry_requested(peer_id: int, level: int, loudness: float) -> void:
+	if not battle_cry_enabled:
+		return
 	var w := get_walrus(peer_id)
 	if w == null or not w.can_battle_cry():
 		return
@@ -305,5 +311,5 @@ func _bot_move_input(peer_id: int) -> Dictionary:
 
 func _bot_maybe_cry(peer_id: int, _delta: float) -> void:
 	var me := get_walrus(peer_id)
-	if me and me.can_battle_cry() and randf() < 0.002:
+	if battle_cry_enabled and me and me.can_battle_cry() and randf() < 0.002:
 		_on_battle_cry_requested(peer_id, randi_range(1, 3), 0.0)

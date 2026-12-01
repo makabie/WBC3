@@ -53,12 +53,74 @@ func _initialize() -> void:
 	_feed(mic, -60.0, 0.3)
 	_check(_cries.is_empty(), "Push-to-Roar: ohne E zählt kein Schrei")
 
+	_test_roar_strength(mic)
 	_test_recording(mic)
 	await create_timer(0.5).timeout # Mikro-Player (queue_free, Audio-Server) wirklich freigeben
 
 	DirAccess.remove_absolute("user://test_einstellungen.cfg")
 	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
 	quit(1 if _fails > 0 else 0)
+
+
+## Brüllstärke für gehaltenes Brüllen (Brüll-Super der Arena).
+func _test_roar_strength(mic: Node) -> void:
+	print("Brüllstärke")
+	_cries.clear()
+	mic.source = mic.Source.MIC
+	mic.push_to_roar = false
+	mic.calibrated = true
+	mic.current_db = mic.threshold_db - 1.0
+	_check(mic.roar_strength() == 0.0, "Unter der Schwelle: 0")
+	mic.current_db = mic.threshold_db
+	_check(is_equal_approx(mic.roar_strength(), 0.4), "An der Schwelle: 0,4 (%.2f)" % mic.roar_strength())
+	mic.current_db = (mic.threshold_db + mic.level3_db) / 2.0
+	var middle: float = mic.roar_strength()
+	_check(middle > 0.4 and middle < 1.0, "Dazwischen: lauter = stärker (%.2f)" % middle)
+	mic.current_db = mic.level3_db
+	_check(is_equal_approx(mic.roar_strength(), 1.0), "Urschrei-Lautstärke: 1,0")
+	mic.current_db = 0.0
+	_check(mic.roar_strength() == 1.0, "Noch lauter: höchstens 1,0")
+	# Push-to-Roar: nur mit E
+	mic.push_to_roar = true
+	_check(mic.roar_strength() == 0.0, "Push-to-Roar ohne E: 0")
+	Input.action_press("battle_cry")
+	_check(mic.roar_strength() == 1.0, "Push-to-Roar mit E: zählt")
+	Input.action_release("battle_cry")
+	mic.push_to_roar = false
+	# Ohne Brüll-Test, bei Quelle „Taste“, während Messung
+	mic.calibrated = false
+	_check(mic.roar_strength() == 0.0, "Ohne Brüll-Test: 0")
+	mic.calibrated = true
+	mic.source = mic.Source.KEY
+	_check(mic.roar_strength() == 0.0, "Quelle „Taste E“: 0")
+	mic.source = mic.Source.MIC
+	mic.begin_measurement()
+	_check(mic.roar_strength() == 0.0, "Während des Brüll-Tests: 0")
+	mic.end_measurement()
+	mic.begin_recording()
+	_check(mic.roar_strength() == 0.0, "Während einer Aufnahme: 0")
+	mic.cancel_recording()
+	_check(_cries.is_empty(), "roar_strength() löst selbst keinen Schrei aus")
+
+	# InputSync: Brüllstärke dieses PCs (Taste E = 0,7, das Stärkere gilt)
+	var input_sync: Node = root.get_node("InputSync")
+	input_sync.hold_roar = true
+	mic.source = mic.Source.BOTH
+	mic._apply_source()
+	mic.current_db = mic.threshold_db - 5.0
+	Input.action_press("battle_cry")
+	_check(is_equal_approx(input_sync._local_roar(), 0.7) and input_sync._local_roar_db() == 0.0,
+		"Taste E: Stärke 0,7, Pegel 0")
+	mic.current_db = mic.level3_db
+	_check(input_sync._local_roar() == 1.0 and input_sync._local_roar_db() == mic.level3_db,
+		"Lautes Brüllen schlägt die Taste, Pegel = Mikrofon")
+	Input.action_release("battle_cry")
+	mic.current_db = mic.threshold_db
+	_check(is_equal_approx(input_sync._local_roar(), 0.4), "Leises Brüllen ohne Taste: 0,4")
+	input_sync.hold_roar = false
+	mic.source = mic.Source.MIC
+	mic._apply_source()
+	mic.stop()
 
 
 ## Eigene Sounds aufnehmen (Samples werden direkt eingespeist).

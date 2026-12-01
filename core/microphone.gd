@@ -14,7 +14,8 @@ extends Node
 ##      dem lautesten Moment.
 ##   3. Optional „Push-to-Roar“: Nur wenn E gehalten wird, zählt das Mikro.
 ##      Dann brüllt der Sitznachbar nicht aus Versehen für dich mit.
-##   4. Eigene Sounds aufnehmen: begin_recording() … end_recording() liefert
+##   4. Gehaltenes Brüllen (Arena): roar_strength() liefert laufend 0..1.
+##   5. Eigene Sounds aufnehmen: begin_recording() … end_recording() liefert
 ##      die Samples (höchstens 3 s). Währenddessen ruht die Schrei-Erkennung.
 ##
 ## Technik: Das Mikro läuft in einen eigenen Audio-Bus „Mikrofon“. Dort
@@ -231,6 +232,22 @@ func _fire() -> void:
 	_above_time = 0.0
 	_peak_db = SILENCE_DB
 	scream_progress = 0.0
+
+
+## Brüllstärke für gehaltenes Brüllen (InputSync.hold_roar, z. B. Brüll-
+## Super der Arena): 0 unter der Schwelle, sonst von 0,4 (threshold_db) bis
+## 1,0 (level3_db). 0 auch bei Quelle „Taste“, ohne Brüll-Test, während
+## Messung oder Aufnahme und bei Push-to-Roar ohne E. Die Schrei-Erkennung
+## (_detect, _fire) bleibt davon unberührt.
+func roar_strength() -> float:
+	if not uses_mic() or not calibrated or _measuring or _recording:
+		return 0.0
+	if push_to_roar and not Input.is_action_pressed("battle_cry"):
+		return 0.0
+	if current_db < threshold_db:
+		return 0.0
+	var span := maxf(level3_db - threshold_db, 0.01)
+	return lerpf(0.4, 1.0, clampf((current_db - threshold_db) / span, 0.0, 1.0))
 
 
 ## Welche Stufe hat ein Schrei mit dieser Lautstärke?
