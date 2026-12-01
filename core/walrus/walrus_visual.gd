@@ -31,8 +31,11 @@ func _draw() -> void:
 		var r := BODY_RADIUS + 9.0 + sin(t * 5.0) * 1.5
 		draw_circle(Vector2.ZERO, r, Color(BLUBBER_COLOR, 0.35))
 		draw_arc(Vector2.ZERO, r, 0, TAU, 32, Color(BLUBBER_COLOR, 0.9), 3.0, true)
-	WalrusPainter.draw_walrus(self, Transform2D.IDENTITY, walrus.color, walrus.facing, flags,
-		t, Extras.get_look(walrus.peer_id))
+	if walrus.painter.is_valid():
+		walrus.painter.call(self, walrus) # Modus zeichnet selbst (z. B. der Eisbär)
+	else:
+		WalrusPainter.draw_walrus(self, Transform2D.IDENTITY, walrus.color, walrus.facing, flags,
+			t, Extras.get_look(walrus.peer_id))
 	if flags & Walrus.FLAG_MEGAPHONE:
 		_draw_megaphone(Vector2(BODY_RADIUS + 6.0, -BODY_RADIUS - 6.0), t)
 

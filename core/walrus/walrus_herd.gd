@@ -37,6 +37,11 @@ var bot_home: Callable
 ## func(w: Walrus, input: Dictionary) -> Dictionary. Gilt nur für lebende
 ## Walrosse.
 var bot_extra: Callable
+## Optional: Bot-Eingabe komplett vom Modus, func(w: Walrus) -> Dictionary
+## (dir, sprint, tusk, anchor). Gilt nur für lebende Walrosse; ungesetzt
+## laufen Bots wie bisher. Darf nur synchronisierte Daten lesen (Bots gibt es
+## auch auf Clients mit --bot).
+var bot_driver: Callable
 ## Aus: kein Platscher-Sound und -Ring beim Ausscheiden (Modi ohne Wasser).
 ## Auf allen PCs setzen (in setup_mode), der eigene Platsch-Schrei bleibt.
 var splash_on_death := true
@@ -254,8 +259,10 @@ func _cry_fx(slot: int, level: int) -> void:
 # ---------------------------------------------------------------------------
 
 func _bot_input(peer_id: int) -> Dictionary:
-	var input := _bot_move_input(peer_id)
 	var me := get_walrus(peer_id)
+	if bot_driver.is_valid() and me != null and me.alive:
+		return bot_driver.call(me)
+	var input := _bot_move_input(peer_id)
 	if bot_extra.is_valid() and me != null and me.alive:
 		input = bot_extra.call(me, input)
 	return input

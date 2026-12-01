@@ -17,6 +17,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 5. [Mikrofon & Brüll-Test](#5-mikrofon--brüll-test)
 6. [Spielmodus „Eisscholle“](#6-spielmodus-eisscholle)
    - [6b. Spielmodus „Battle-Cry-Arena“](#6b-spielmodus-battle-cry-arena)
+   - [6d. Spielmodus „Herde gegen Eisbär“](#6d-spielmodus-herde-gegen-eisbär)
 7. [Mit mehreren Instanzen auf einem PC testen](#7-mit-mehreren-instanzen-auf-einem-pc-testen)
 8. [Exporte bauen (Windows & Linux)](#8-exporte-bauen-windows--linux)
 9. [Windows-Firewall](#9-windows-firewall)
@@ -203,6 +204,23 @@ Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung
 
 Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Brüll-Super, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
 
+## 6d. Spielmodus „Herde gegen Eisbär“
+
+Ein Team-Modus für 2–12 Spieler: **Einer jagt als Eisbär, alle anderen sammeln als Herde gemeinsam Fische** und lassen sich nicht fangen. In der Lobby unter **Spielmodus** auswählen; die Option **Runden** legt fest, wie lange das Match dauert (Standard: jeder ist einmal Bär, sonst 3 oder 6 Runden).
+
+- **Das Feld:** Ein rundes Eisfeld mit Schneewall – niemand fällt ins Wasser. Sechs Eisblöcke geben Deckung. Je mehr Spieler, desto größer das Feld.
+- **Der Bär** wechselt jede Runde (gemischt, nie zweimal hintereinander). Er startet in der Mitte und darf erst nach **3 Sekunden** los. Er ist dreimal so schwer und träger als ein Walross, sprintet aber schneller (Sprint alle 4 Sekunden). Hut, Brille und Foto behält jeder auch als Bär; der Ring um seinen Körper trägt die Spielerfarbe. In den ersten Sekunden zeigt ein Pfeil „EISBÄR“ auf ihn.
+- **Fangen** heißt berühren (rund 60 Pixel). Wer gefangen ist, scheidet bis zum Rundenende aus und schaut zu.
+- **Fische:** Die Herde gewinnt, sobald sie gemeinsam **5 Fische je Walross** gesammelt hat. Es liegen immer ein paar Fische auf dem Feld (Ersatz nach 1,5 Sekunden); wer zuerst dran ist, sammelt. Der Bär sammelt nicht.
+- **Sieg der Herde:** Jedes Walross, das dann noch frei ist, bekommt den Rundensieg. **Sieg des Bären:** Er gewinnt, wenn alle gefangen sind oder die Zeit (75 Sekunden) abläuft. Sind beides im selben Moment der Fall, gewinnt der Bär.
+- **Verlassen:** Geht der Bär, endet die Runde ohne Sieger. Geht ein freies Walross, scheidet es ohne Fang-Punkt aus und das Fischziel sinkt um seine 5 Fische.
+- **Battle Cry:** Der Schrei wirkt hier noch als normale Druckwelle.
+- Oben in der Statuszeile steht „Fische 7/20 · Walrosse 4/5 · 0:43“ (verbleibende Zeit); der Bär liest vorweg „Du bist der EISBÄR – fang alle!“.
+
+**Punkte:** 1 für jeden Fisch, 2 fürs Überleben beim Sieg der Herde, 2 für jeden Fang, 3 für den Sieg des Bären. Der Rundensieg zählt für alle Gewinner. Die Statistik zeigt **Fänge** und **Fische**.
+
+Alle Zahlen (Feldgröße, Rundenzeit, Bärwerte, Fischziel, Punkte) stehen in `config/spielmodi.cfg` im Abschnitt `[eisbaer]`.
+
 ## 7. Mit mehreren Instanzen auf einem PC testen
 
 **Im Editor:** Menü **Debug → Customize Run Instances …** (in der deutschen Oberfläche sinngemäß „Ausführungsinstanzen anpassen“) → mehrere Instanzen aktivieren, Anzahl z. B. **3**. Dann startet F5 drei Fenster. In einem hosten, in den anderen per IP `127.0.0.1` beitreten.
@@ -261,6 +279,9 @@ rem Power-ups: Schalter, Auslegen auf allen Schollen, Einsammeln, alle vier Wirk
 rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reichweite), Abschuss, Doppel-K.-o., Frostring, Bots, Zielen,
 rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle)
 %GODOT% --headless --path . -s res://tests/test_arena.gd
+rem Herde gegen Eisbär: Team-Sieg im Match, Haken im Kern, Feld und Startplätze für 2–12 Spieler, Rollen und Bärwerte,
+rem        jeder einmal Bär, Fangen, Fische, Ende (Herde/Bär), Verlassen, Wall hält, Bots (vorher einmal --headless --import)
+%GODOT% --headless --path . -s res://tests/test_eisbaer.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
@@ -273,6 +294,14 @@ rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (b
 start "" %GODOT% --headless --path . -- --profil=horst --name=Horst --host --modus=arena --autostart=3 --bot --mode-set=siege_fuer_match:2,frost_ab:20.0 --quit=120
 start "" %GODOT% --headless --path . -- --profil=erna  --name=Erna  --join=127.0.0.1 --bot --quit=120
 start "" %GODOT% --headless --path . -- --profil=kalle --name=Kalle --join=127.0.0.1 --bot --quit=120
+```
+
+**Herde gegen Eisbär mit Bots** (alle drei schreiben dieselben `[Eisbaer]`-Zeilen):
+
+```bat
+start "" %GODOT% --headless --path . -- --profil=horst --name=Horst --host --modus=eisbaer --autostart=3 --bot --mode-set=runden:3,rundenzeit:30.0 --quit=180
+start "" %GODOT% --headless --path . -- --profil=erna  --name=Erna  --join=127.0.0.1 --bot --quit=180
+start "" %GODOT% --headless --path . -- --profil=kalle --name=Kalle --join=127.0.0.1 --bot --quit=180
 ```
 
 **Lasttest** mit 12 Instanzen (dauert gut 3½ Minuten, braucht Python 3):
@@ -332,7 +361,7 @@ sudo ufw allow 24680:24681/udp
 
 ## 10. Einstellungen anpassen
 
-**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone und Brüll-Super …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
+**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone und Brüll-Super, Eisbär-Werte wie Rundenzeit, Fischziel und Bärstärke …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
 **Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`, `powerups=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
@@ -381,6 +410,11 @@ modes/
   eisscholle/         Spielmodus „Eisscholle“
     events/           Zufallsevents (Ablaufsteuerung, Orca, Schneesturm, Robbenparade)
     power_ups.gd      Power-up-Fische (Hering, Blubber-Schicht, Spikes, Megafon)
+  eisbaer/            Spielmodus „Herde gegen Eisbär“
+    snow_field.gd     Eisfeld (Schneewall, Eisblöcke, Startplätze, freie Punkte)
+    fish_spots.gd     Zeichnet die Fische
+    bear_painter.gd   Zeichnet den Eisbären
+    bear_overlay.gd   „EISBÄR“-Pfeil über dem Bären
   arena/              Spielmodus „Battle-Cry-Arena“
     arena_map.gd      Karte (16:9, Eisblöcke, Wände, Startplätze)
     arena_weapons.gd  Fisch-Kanone (Schüsse, Treffer)
@@ -432,6 +466,7 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 | `prepare_round(n)` | Host, vor dem Countdown | Walrosse aufstellen (Steuerung aus) |
 | `begin_round()` | Host, nach dem Countdown | Steuerung an, los |
 | `round_finished.emit(sieger)` | Host | Runde ist vorbei |
+| `team_round_finished.emit(sieger_ids, text)` | Host | Runde ist vorbei, mehrere Sieger (leer = niemand), eigener Text |
 | `points_awarded.emit(id, punkte, grund)` | Host, jederzeit | Punkte vergeben |
 | `callout.emit(key)` | Host, jederzeit | Ansager-Ruf bei allen, z. B. `"doppel_platsch"` (Schlüssel aus `config/stimme.cfg`) |
 | `end_round()` | Host | aufräumen |
@@ -441,6 +476,8 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 | `get_stat_columns()` | alle PCs | optional: eigene Spalten der Statistik am Matchende, z. B. `[["Abschüsse", "abschuesse"]]` |
 
 **Bausteine für Shooter-Modi:** Jede Eingabe enthält `aim` (Zielpunkt der Maus in Weltkoordinaten) und `fire` (linke Maustaste) – immer mit `input.get("fire", false)` lesen, Bots liefern sie nicht unbedingt. Mit `walrus.face_aim = true` schaut das Walross zum Zielpunkt, `walrus.knock_out()` lässt es ohne Wasser ausscheiden, `herd.splash_on_death = false` schaltet den Platscher dabei ab und `herd.bot_extra` ergänzt die Bot-Eingabe (z. B. Zielen). Vorbild: `modes/arena/`.
+
+**Bausteine für Team-Modi:** `walrus.mass_factor` macht ein Walross schwerer oder leichter, `walrus.painter` (`func(ci, w)`, auf allen PCs setzen) ersetzt seine Zeichnung und `herd.bot_driver` (`func(w) -> Dictionary`) steuert die Bots komplett – alle drei sind ungesetzt wie bisher. Vorbild: `modes/eisbaer/`.
 
 **Gehaltenes Brüllen:** Mit `InputSync.hold_roar = true` (in `setup_mode`, in `_exit_tree` wieder `false`) enthält jede Eingabe `roar` (Brüllstärke 0..1: Taste E = 0,7, Mikrofon über `Mic.roar_strength()` 0,4 … 1,0) und `roar_db` (Pegel, 0 = Taste); einzelne Battle-Cry-Ereignisse ruhen dann. `herd.battle_cry_enabled = false` schaltet die Druckwelle der Herde ab.
 
