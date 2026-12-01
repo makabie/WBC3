@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="0 0 1920 1080">
+<!-- Intro 2: zufriedene Herde in der Sonne. Eigenes Bild des Projekts (nur Formen und Verläufe). -->
+<defs>
+  <linearGradient id="fell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ac7d5c"/><stop offset="1" stop-color="#6a4632"/></linearGradient>
+  <linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa6e6"/><stop offset="1" stop-color="#cfeaff"/></linearGradient>
+  <radialGradient id="sonne" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fffde0"/><stop offset="0.45" stop-color="#ffe680"/><stop offset="1" stop-color="#ffe680" stop-opacity="0"/></radialGradient>
+  <linearGradient id="meer" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f7fb8"/><stop offset="1" stop-color="#0f3d66"/></linearGradient>
+  <linearGradient id="scholle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bcdcf0"/></linearGradient>
+<g id="walross">
+  <ellipse cx="-118" cy="-16" rx="52" ry="17" fill="#5e3f2c"/>
+  <ellipse cx="0" cy="-78" rx="138" ry="80" fill="url(#fell)"/>
+  <ellipse cx="-10" cy="-54" rx="104" ry="40" fill="#b88a68" opacity="0.35"/>
+  <ellipse cx="46" cy="-10" rx="48" ry="15" fill="#5e3f2c"/>
+  <circle cx="98" cy="-150" r="58" fill="url(#fell)"/>
+  <ellipse cx="126" cy="-126" rx="27" ry="21" fill="#d6b394"/>
+  <ellipse cx="153" cy="-126" rx="27" ry="21" fill="#d6b394"/>
+  <path d="M124 -112 L133 -40 L143 -110 Z" fill="#f6f1e4"/>
+  <path d="M146 -110 L157 -40 L164 -112 Z" fill="#f6f1e4"/>
+  <circle cx="108" cy="-172" r="7" fill="#1b1410"/>
+  <circle cx="110" cy="-174" r="2" fill="#ffffff"/>
+</g>
+</defs>
+<rect width="1920" height="1080" fill="url(#himmel)"/>
+<circle cx="1580" cy="180" r="220" fill="url(#sonne)"/>
+<ellipse cx="400" cy="200" rx="180" ry="40" fill="#ffffff" opacity="0.7"/>
+<ellipse cx="520" cy="180" rx="120" ry="50" fill="#ffffff" opacity="0.8"/>
+<ellipse cx="1100" cy="290" rx="160" ry="35" fill="#ffffff" opacity="0.6"/>
+<rect y="560" width="1920" height="520" fill="url(#meer)"/>
+<path d="M0 600 C 300 590, 500 620, 800 600 S 1400 590, 1920 610" stroke="#8cc7ee" stroke-width="5" fill="none" opacity="0.6"/>
+<path d="M120 690 C 600 600, 1300 600, 1820 690 L 1700 900 C 1200 960, 700 960, 240 900 Z" fill="url(#scholle)"/>
+<path d="M240 900 C 700 960, 1200 960, 1700 900 L 1690 940 C 1200 1000, 700 1000, 250 940 Z" fill="#8fbcd9"/>
+<use xlink:href="#walross" transform="translate(470 820)"/>
+<use xlink:href="#walross" transform="translate(830 760) scale(0.85)"/>
+<use xlink:href="#walross" transform="translate(1180 830) scale(-1 1)"/>
+<use xlink:href="#walross" transform="translate(1520 770) scale(-0.8 0.8)"/>
+<g fill="#ff9c3d">
+  <path d="M640 870 L 700 850 L 700 890 Z"/><ellipse cx="610" cy="870" rx="38" ry="16"/>
+  <path d="M1330 880 L 1390 860 L 1390 900 Z"/><ellipse cx="1300" cy="880" rx="38" ry="16"/>
+</g>
+</svg>

@@ -23,10 +23,16 @@ const CRY_COLORS: Array[Color] = [Color(1, 1, 1, 0.7), Color(1, 0.85, 0.3, 0.85)
 const CRY_SIMULTANEOUS_WINDOW := 0.15
 ## Wer selbst gleichzeitig brüllt, bekommt nur diesen Anteil ab.
 const CRY_COUNTER_FACTOR := 0.35
+## Bots schauen so weit voraus, ob sie den sicheren Bereich verlassen würden.
+const BOT_LOOKAHEAD := 120.0
 
 ## Wohin Bots zurücksteuern, wenn sie zu weit draußen sind.
 var bot_center := Vector2.ZERO
 var bot_safe_radius := 200.0
+## Optional: sicherer Bereich abhängig von der Position,
+## func(pos: Vector2) -> { "center": Vector2, "radius": float }.
+## Ungesetzt gelten bot_center und bot_safe_radius (z. B. Übungsplatz).
+var bot_home: Callable
 
 ## Peer-ID → Walrus
 var walruses: Dictionary = {}
@@ -237,9 +243,15 @@ func _bot_input(peer_id: int) -> Dictionary:
 		# Ausgeschieden (z. B. als Möwe): ziellos kreisen, ab und zu Leertaste
 		var t := Time.get_ticks_msec() / 1000.0 + peer_id % 100
 		return {"dir": Vector2.from_angle(t * 0.7), "sprint": randf() < 0.02, "tusk": false, "anchor": false}
-	var to_center := bot_center - me.position
+	var home_center := bot_center
+	var safe_radius := bot_safe_radius
+	if bot_home.is_valid():
+		var home: Dictionary = bot_home.call(me.position)
+		home_center = home.get("center", bot_center)
+		safe_radius = home.get("radius", bot_safe_radius)
+	var to_center := home_center - me.position
 	var target_dir: Vector2
-	if to_center.length() > bot_safe_radius:
+	if to_center.length() > safe_radius:
 		target_dir = to_center.normalized()
 	else:
 		# Nächstes Walross jagen
@@ -248,12 +260,23 @@ func _bot_input(peer_id: int) -> Dictionary:
 			if other != me and (best == null or me.position.distance_to(other.position) < me.position.distance_to(best.position)):
 				best = other
 		target_dir = (best.position - me.position).normalized() if best else Vector2.from_angle(randf() * TAU)
+		# Führt die Jagd aus dem sicheren Bereich (z. B. quer übers Donut-Loch)?
+		# Dann zum sicheren Punkt vor uns – so geht es außen herum.
+		if bot_home.is_valid():
+			var ahead := me.position + target_dir * BOT_LOOKAHEAD
+			var ahead_home: Dictionary = bot_home.call(ahead)
+			var ahead_center: Vector2 = ahead_home.get("center", bot_center)
+			if ahead.distance_to(ahead_center) > float(ahead_home.get("radius", bot_safe_radius)) * 1.2:
+				if ahead_center.distance_to(me.position) > 10.0:
+					target_dir = (ahead_center - me.position).normalized()
+				else:
+					target_dir = target_dir.orthogonal() # genau gegenüber: seitlich ausweichen
 	var state: Dictionary = _bot_state.get(peer_id, {"wobble": randf() * TAU})
 	state["wobble"] += 0.05
 	_bot_state[peer_id] = state
 	var dir := (target_dir + Vector2.from_angle(state["wobble"]) * 0.4).normalized()
 	var aligned := Vector2.from_angle(me.facing).dot(target_dir) > 0.9
-	var moving_out := me.velocity_estimate.dot(-to_center) > 150.0 and to_center.length() > bot_safe_radius * 1.2
+	var moving_out := me.velocity_estimate.dot(-to_center) > 150.0 and to_center.length() > safe_radius * 1.2
 	return {
 		"dir": dir,
 		"sprint": aligned and randf() < 0.02,

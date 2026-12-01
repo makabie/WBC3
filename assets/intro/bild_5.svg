@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="1080" viewBox="0 0 1920 1080">
+<!-- Intro 5: der einsame Sieger im Morgenlicht. Eigenes Bild des Projekts (nur Formen und Verläufe). -->
+<defs>
+  <linearGradient id="fell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ac7d5c"/><stop offset="1" stop-color="#6a4632"/></linearGradient>
+  <linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2f5e"/><stop offset="0.55" stop-color="#d98a9a"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient>
+  <radialGradient id="sonne" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffe9a8"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+  <linearGradient id="strahl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff3c8" stop-opacity="0.5"/><stop offset="1" stop-color="#fff3c8" stop-opacity="0"/></linearGradient>
+  <linearGradient id="meer" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c98a8a"/><stop offset="1" stop-color="#1a2a4a"/></linearGradient>
+  <linearGradient id="scholle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c7cde0"/></linearGradient>
+<g id="walross">
+  <ellipse cx="-118" cy="-16" rx="52" ry="17" fill="#5e3f2c"/>
+  <ellipse cx="0" cy="-78" rx="138" ry="80" fill="url(#fell)"/>
+  <ellipse cx="-10" cy="-54" rx="104" ry="40" fill="#b88a68" opacity="0.35"/>
+  <ellipse cx="46" cy="-10" rx="48" ry="15" fill="#5e3f2c"/>
+  <circle cx="98" cy="-150" r="58" fill="url(#fell)"/>
+  <ellipse cx="126" cy="-126" rx="27" ry="21" fill="#d6b394"/>
+  <ellipse cx="153" cy="-126" rx="27" ry="21" fill="#d6b394"/>
+  <path d="M124 -112 L133 -40 L143 -110 Z" fill="#f6f1e4"/>
+  <path d="M146 -110 L157 -40 L164 -112 Z" fill="#f6f1e4"/>
+  <circle cx="108" cy="-172" r="7" fill="#1b1410"/>
+  <circle cx="110" cy="-174" r="2" fill="#ffffff"/>
+</g>
+</defs>
+<rect width="1920" height="1080" fill="url(#himmel)"/>
+<g fill="url(#strahl)">
+  <path d="M960 640 L 620 0 L 760 0 Z"/><path d="M960 640 L 900 0 L 1020 0 Z"/><path d="M960 640 L 1160 0 L 1300 0 Z"/><path d="M960 640 L 1500 0 L 1700 100 Z"/><path d="M960 640 L 220 0 L 380 0 Z"/>
+</g>
+<circle cx="960" cy="640" r="260" fill="url(#sonne)"/>
+<rect y="640" width="1920" height="440" fill="url(#meer)"/>
+<g stroke="#ffe9c0" stroke-width="5" opacity="0.5"><path d="M820 680 L 1100 680"/><path d="M760 730 L 1160 730"/><path d="M860 800 L 1060 800"/></g>
+<path d="M760 860 C 860 820, 1060 820, 1160 860 L 1120 930 C 1040 950, 880 950, 800 930 Z" fill="url(#scholle)"/>
+<use xlink:href="#walross" transform="translate(940 870) scale(0.9)"/>
+</svg>

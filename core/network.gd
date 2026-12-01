@@ -8,7 +8,8 @@ extends Node
 ## - Der Host verteilt den gültigen Zustand an alle.
 ##
 ## Dieses Skript kümmert sich um: Host erstellen, beitreten, Spielerliste,
-## Lobby-Einstellungen (Modus-Auswahl) und das Startsignal.
+## Lobby-Einstellungen (Modus-Auswahl, Lobby-Optionen des Modus) und das
+## Startsignal samt fertiger Match-Einstellungen.
 ## Es liegt als Autoload unter /root/Network – auf allen PCs am gleichen Pfad,
 ## deshalb funktionieren die RPCs (Fernaufrufe) zwischen den PCs.
 
@@ -55,6 +56,12 @@ var players: Dictionary = {}
 var local_name := "Walross"
 ## Gewählter Spielmodus (ID aus config/spielmodi.cfg).
 var lobby_mode_id := ""
+## Lobby-Optionen des Modus (Schlüssel → Wert), gültig für lobby_mode_id.
+## Nur der Host ändert sie; alle anderen bekommen sie per _sync_lobby.
+var lobby_options: Dictionary = {}
+## Die Einstellungen des laufenden Matches – vom Host berechnet und an alle
+## verteilt, damit jeder PC mit denselben Zahlen spielt.
+var match_settings: Dictionary = {}
 ## Läuft gerade ein Match? Dann nimmt der Host keine neuen Spieler auf.
 var in_game := false
 ## Letzte Fehlermeldung (z. B. „Host weg“) – die Lobby zeigt sie an.
@@ -147,7 +154,9 @@ func host_game(player_name_text: String) -> Error:
 	in_game = false
 	if not ModeRegistry.has_mode(lobby_mode_id) and not ModeRegistry.get_mode_ids().is_empty():
 		lobby_mode_id = ModeRegistry.get_mode_ids()[0]
+	lobby_options = ModeRegistry.default_options(lobby_mode_id)
 	players_changed.emit()
+	lobby_changed.emit()
 	LanDiscovery.start_advertising()
 	print("[Netzwerk] Host gestartet auf Port %d" % PORT)
 	return OK
@@ -180,9 +189,23 @@ func leave() -> void:
 
 
 ## Host: Spielmodus in der Lobby auswählen (wird an alle verteilt).
+## Ein anderer Modus startet mit seinen Standard-Optionen.
 func set_lobby_mode(mode_id: String) -> void:
-	if is_host():
-		_sync_lobby.rpc(mode_id)
+	if not is_host() or not ModeRegistry.has_mode(mode_id):
+		return
+	var options := lobby_options if mode_id == lobby_mode_id else ModeRegistry.default_options(mode_id)
+	_sync_lobby.rpc(mode_id, options)
+
+
+## Host: eine Lobby-Option setzen (wird an alle verteilt). Unbekannte
+## Schlüssel oder Werte werden abgelehnt. Gibt true zurück, wenn der Wert gilt.
+func set_lobby_option(key: String, value: Variant) -> bool:
+	if not is_host() or not ModeRegistry.is_valid_option(lobby_mode_id, key, value):
+		return false
+	var options := lobby_options.duplicate(true)
+	options[key] = value
+	_sync_lobby.rpc(lobby_mode_id, options)
+	return true
 
 
 ## Gespeicherte Wunschfarbe (-1 = egal oder ungültig). Gilt auf diesem PC für
@@ -215,7 +238,7 @@ func start_game() -> void:
 	if not is_host():
 		return
 	in_game = true
-	_start_game.rpc(lobby_mode_id)
+	_start_game.rpc(lobby_mode_id, ModeRegistry.effective_settings(lobby_mode_id, lobby_options))
 
 
 ## Host: Match ist vorbei, alle zurück in die Lobby.
@@ -291,7 +314,7 @@ func _register(player_name_text: String, version: String, wish: int = -1) -> voi
 	players[sender] = {"name": unique_name(_clean_name(player_name_text)), "color": _free_color(wish)}
 	print("[Netzwerk] %s ist beigetreten (ID %d)" % [players[sender]["name"], sender])
 	_sync_players.rpc(players)
-	_sync_lobby.rpc_id(sender, lobby_mode_id)
+	_sync_lobby.rpc_id(sender, lobby_mode_id, lobby_options)
 	_welcome.rpc_id(sender)
 
 
@@ -337,18 +360,21 @@ func _sync_players(new_players: Dictionary) -> void:
 	players_changed.emit()
 
 
-## Host → alle: Lobby-Einstellungen.
+## Host → alle: Lobby-Einstellungen (Modus und seine Optionen).
 @rpc("authority", "reliable", "call_local")
-func _sync_lobby(mode_id: String) -> void:
+func _sync_lobby(mode_id: String, options: Dictionary) -> void:
 	lobby_mode_id = mode_id
+	lobby_options = options
 	lobby_changed.emit()
 
 
-## Host → alle: Los geht's!
+## Host → alle: Los geht's! new_settings sind die fertigen Einstellungen des
+## Modus (Config + Lobby-Optionen + Test-Überschreibungen des Hosts).
 @rpc("authority", "reliable", "call_local")
-func _start_game(mode_id: String) -> void:
+func _start_game(mode_id: String, new_settings: Dictionary) -> void:
 	in_game = true
 	lobby_mode_id = mode_id
+	match_settings = new_settings
 	game_start_msec = Time.get_ticks_msec()
 	game_started.emit(mode_id)
 
