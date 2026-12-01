@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan #30 – Battle-Cry-Arena</title>
+<style>
+:root { color-scheme: light dark; --bg:#f7fafc; --fg:#1b2733; --mut:#55687a; --card:#fff; --line:#d3dfe9; --acc:#0b6aa8; --code:#edf3f8; --soft:#e3f0fa; --warn:#fdf1dc; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0f1720; --fg:#e4edf5; --mut:#9db0c2; --card:#172330; --line:#2d3f51; --acc:#6cc0f5; --code:#0b1219; --soft:#16324a; --warn:#3a2e17; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:800px; margin:0 auto; padding:0 20px 80px; overflow-wrap:break-word; }
+h1 { font-size:clamp(1.7rem,6vw,2.5rem); line-height:1.15; margin:.3em 0; }
+h2 { font-size:1.5rem; line-height:1.25; margin:0 0 .6em; color:var(--acc); }
+h3 { font-size:1.2rem; line-height:1.3; margin:0 0 .5em; }
+h4 { font-size:1rem; margin:1.4em 0 .3em; }
+main > section { padding:44px 0; border-top:1px solid var(--line); }
+main > section:first-child { border-top:0; padding-top:60px; }
+.lead { font-size:1.2rem; }
+.mut { color:var(--mut); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin:24px 0; }
+.q { background:var(--warn); border-radius:12px; padding:18px 22px; margin:18px 0; }
+.q p { margin:.4em 0; }
+code { background:var(--code); padding:.1em .3em; border-radius:4px; font-size:.87em; overflow-wrap:anywhere; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; font-size:.82rem; line-height:1.5; }
+pre code { background:none; padding:0; font-size:1em; overflow-wrap:normal; white-space:pre; }
+.scroll { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-size:.93rem; }
+th,td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); overflow-wrap:normal; }
+li { margin:.3em 0; }
+figure { margin:24px 0; }
+figcaption { color:var(--mut); font-size:.9rem; }
+svg { display:block; width:100%; max-width:480px; height:auto; margin:0 auto 12px; }
+svg.wide { max-width:560px; }
+svg text { fill:var(--fg); font:13px system-ui,-apple-system,"Segoe UI",sans-serif; }
+svg .b { font-weight:700; }
+svg .m { fill:var(--mut); font-size:12px; }
+svg .box { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+svg .hot { fill:var(--soft); stroke:var(--acc); stroke-width:1.5; }
+svg .ln { stroke:var(--acc); stroke-width:2; fill:none; }
+svg .hd { fill:var(--acc); }
+</style>
+</head>
+<body>
+<main>
+
+<section id="titel">
+<p class="mut">Plan zu Issue #30</p>
+<h1>Battle-Cry-Arena</h1>
+<p class="lead">2–12 Spieler bekommen einen zweiten Spielmodus: einen Top-down-Shooter mit Fisch-Kanone, Robben-Granaten, Eiszapfen-Fallen, einem aufladbaren Brüll-Super und drei Insider-Power-ups.</p>
+</section>
+
+<section id="problem">
+<h2>Problem</h2>
+<ul>
+<li><strong>Es gibt nur einen Modus.</strong> <code>config/spielmodi.cfg</code> enthält allein <code>[eisscholle]</code>. Die Modus-Schnittstelle ist da, aber noch nie mit einem zweiten Modus erprobt.</li>
+<li><strong>Man kann nicht zielen.</strong> <code>InputSync</code> überträgt Richtung und drei Tasten. Es gibt keine Mausposition, keinen Schuss, und die Blickrichtung folgt immer der Laufrichtung.</li>
+<li><strong>Brüllen ist ein Einzelereignis.</strong> Taste E lädt nur lokal und sendet beim Loslassen; das Mikrofon löst spätestens nach 0,7 s aus. Der Host weiß nicht, wer gerade <em>wie lange</em> brüllt – also kann er niemanden dabei verwundbar machen.</li>
+<li><strong>Ausscheiden heißt immer „ins Wasser fallen“.</strong> Das Walross hat keine Lebenspunkte; <code>_on_alive_changed</code> spielt immer den Platscher. HUD und Statistik kennen nur Rausschubser.</li>
+</ul>
+</section>
+
+<section id="ansatz">
+<h2>Ansatz</h2>
+<p>Der Modus liegt komplett in <code>modes/arena/</code> und nutzt die vorhandene <code>WalrusHerd</code> – Skin, Foto, Stimme, Sprint, Hieb, Anker und Bots kommen also gratis mit. Der Kern bekommt nur kleine, <strong>modusneutrale Erweiterungen</strong>, die ausgeschaltet nichts verändern. Wie bisher rechnet nur der Host; Clients zeigen an.</p>
+<p><strong>Regeln:</strong> Wer als Letzter steht, gewinnt die Runde. 100 Lebenspunkte, keine Wiederbelebung in der Runde. 3 Punkte für den Rundensieg, 1 pro Abschuss. Ab Sekunde 60 zieht sich ein Frostring zu, bei Sekunde 105 ist die sichere Zone weg – jede Runde endet.</p>
+<figure>
+<svg viewBox="0 0 400 486" role="img" aria-labelledby="d1t">
+<title id="d1t">Datenfluss von der Eingabe über den Host zur Anzeige</title>
+<rect class="box" x="20" y="10" width="360" height="66" rx="8"/>
+<text class="b" x="200" y="36" text-anchor="middle">Jeder PC: InputSync + Mic</text>
+<text class="m" x="200" y="58" text-anchor="middle">Laufen · Zielpunkt · Tasten · Brüllstärke</text>
+<path class="ln" d="M200 76V116"/><path class="hd" d="M194 112h12l-6 10z"/>
+<text class="m" x="212" y="101">60× pro Sekunde</text>
+<rect class="hot" x="20" y="122" width="360" height="200" rx="8"/>
+<text class="b" x="200" y="146" text-anchor="middle">Host: arena.gd, jeder Physik-Tick</text>
+<text x="40" y="172">1  Rundenzeit, Frostring</text>
+<text x="40" y="196">2  Brüllen: laden oder Super auslösen</text>
+<text x="40" y="220">3  Waffen: Schüsse, Granaten, Fallen</text>
+<text x="40" y="244">4  Power-ups</text>
+<text x="40" y="268">5  Schaden → Abschüsse → Rundenende?</text>
+<text class="m" x="40" y="300">WalrusHerd bewegt die Walrosse wie bisher</text>
+<path class="ln" d="M110 322V402"/><path class="hd" d="M104 398h12l-6 10z"/>
+<path class="ln" d="M290 322V402"/><path class="hd" d="M284 398h12l-6 10z"/>
+<text class="m" x="118" y="350">zuverlässig:</text>
+<text class="m" x="118" y="368">Schuss, Knall,</text>
+<text class="m" x="118" y="386">Treffer</text>
+<text class="m" x="298" y="350">20× pro s:</text>
+<text class="m" x="298" y="368">Leben, Ladung,</text>
+<text class="m" x="298" y="386">Zeit</text>
+<rect class="box" x="20" y="408" width="360" height="66" rx="8"/>
+<text class="b" x="200" y="434" text-anchor="middle">Alle PCs: nur anzeigen</text>
+<text class="m" x="200" y="456" text-anchor="middle">Flugbahn folgt aus Start, Tempo und Zeit</text>
+</svg>
+<figcaption>Ein Schuss kostet je ein Paket beim Entstehen und beim Verschwinden; dazwischen rechnet jeder PC die Bahn selbst.</figcaption>
+</figure>
+<p>Es gibt keine AGENTS.md, CLAUDE.md oder ADRs. Maßgeblich sind README (Abschnitt 12) und Code-Stil: deutsche Kommentare, Zahlen in <code>spielmodi.cfg</code>, gezeichnete Grafik, synthetische Sounds.</p>
+</section>
+
+<section id="aenderungen">
+<h2>Änderungen je Bereich</h2>
+<p>Vier Arbeitspakete, nacheinander – alle berühren <code>arena.gd</code>. Jedes ist ein Pull Request und für sich spielbar.</p>
+<div class="scroll"><table>
+<tr><th>Paket</th><th>Kern</th><th>Modus Arena</th></tr>
+<tr><td><a href="#stage-1">1 Arena + Kanone</a></td><td>Zielen, Feuern, HUD-Haken, Abschuss</td><td>Karte, Leben, Runden, Fisch-Kanone, Bots</td></tr>
+<tr><td><a href="#stage-2">2 Brüll-Super</a></td><td>Brüllstärke statt Einzelschrei</td><td>Laden, Verwundbarkeit, Schallwelle</td></tr>
+<tr><td><a href="#stage-3">3 Granate + Falle</a></td><td>zwei Tasten</td><td>Robben-Granate, Eiszapfen-Falle</td></tr>
+<tr><td><a href="#stage-4">4 Power-ups</a></td><td>–</td><td>Netzteil, Pizza, Schischa</td></tr>
+</table></div>
+<p><strong>Gilt für jedes Paket:</strong></p>
+<ul>
+<li>Pakete 1–3 ändern das Eingabe-Paket, Paket 4 die Modus-RPCs: <code>PROTOCOL_VERSION</code> je Paket um einen Schritt erhöhen (Stand heute 0.7).</li>
+<li>README nachziehen (Abschnitte 4, 7, 10, 11 und neuer Modus-Abschnitt direkt hinter Abschnitt 6 als „6b“, damit die Nummern bleiben), dazu die Kommentare in <code>spielmodi.cfg</code>.</li>
+<li>Sounds <em>am Ende</em> von <code>tools/platzhalter_sounds.py</code> anhängen (fester Seed); WAV, <code>.import</code> und <code>.gd.uid</code> einchecken. Namensliste in <code>sfx.gd</code> ergänzen.</li>
+<li>Keine neuen Ansager-Schlüssel (sie bräuchten Piper-Aufnahmen): vorhandene <code>urschrei</code>, <code>sudden_death</code>, <code>letztes_walross</code> nutzen, sonst <code>announcement</code>.</li>
+<li>Alle Zahlen unten sind Startwerte und stehen als Schlüssel in <code>[arena]</code>.</li>
+</ul>
+
+<section id="stage-1" class="card">
+<h3>Paket 1 · Spielbare Arena mit Fisch-Kanone</h3>
+<h4>Eingabe (<code>input_sync.gd</code>, <code>project.godot</code>)</h4>
+<pre><code># heute
+const EMPTY_INPUT := {"dir": Vector2.ZERO, "sprint": false, "tusk": false, "anchor": false}
+func _receive_input(dir: Vector2, buttons: int)
+
+# neu – "aim" ist der Zielpunkt in Weltkoordinaten
+const EMPTY_INPUT := {..., "aim": Vector2.ZERO, "fire": false}
+func _receive_input(dir: Vector2, buttons: int, aim: Vector2)   # fire = Bit 8
+# lesen:
+var vp := get_viewport()
+vp.get_canvas_transform().affine_inverse() * vp.get_mouse_position()</code></pre>
+<ul>
+<li>Neue Aktion <code>fire</code> (linke Maustaste) in der Input-Map.</li>
+<li>Der Host verwirft nicht endliche Werte (<code>is_finite()</code>); der Modus begrenzt den Punkt auf die Arena.</li>
+<li>Bots und bestehende Tests liefern Eingaben ohne neue Schlüssel: überall mit <code>input.get("fire", false)</code> lesen, auch in <code>_pack_buttons</code>.</li>
+</ul>
+<h4>Walross und Herde (Standard = heutiges Verhalten)</h4>
+<pre><code># walrus.gd
+var face_aim := false              # Blick folgt dem Zielpunkt statt der Laufrichtung
+func knock_out() -&gt; void           # Inhalt von fall_into_water(); die ruft es nur noch auf
+# walrus_herd.gd
+var splash_on_death := true        # aus: kein Platscher-Sound und -Ring beim Ausscheiden
+var bot_extra: Callable            # func(w: Walrus, input: Dictionary) -&gt; Dictionary</code></pre>
+<ul>
+<li>Mit <code>face_aim</code> dreht sich das Walross auch im Stehen und Brüllen (aber nicht beim Ausrutschen). Der Sprint geht dann in Laufrichtung, ohne Eingabe in Blickrichtung.</li>
+<li>Der eigene Platsch-Schrei des Spielers läuft auch beim Abschuss: <code>_on_alive_changed</code> überspringt nur <code>Sfx "platsch"</code> und <code>spawn_splash</code>.</li>
+<li><code>_bot_input</code> schickt sein Ergebnis für lebende Walrosse durch <code>bot_extra</code>. Arena: nächsten Gegner anvisieren, unter 500 px und bei freier Sicht feuern.</li>
+</ul>
+<h4>Modus-Schnittstelle und HUD</h4>
+<pre><code># game_mode.gd – Standards, Eisscholle ändert sich nicht
+func get_abilities() -&gt; Array[Dictionary]: return []   # {"key","label","ready"}; leer = die vier heutigen
+func get_charge() -&gt; float: return -1.0                # Ladebalken 0..1, -1 = Taste-E-Balken wie heute
+func get_stat_columns() -&gt; Array: return [["Rausschubser", "rausschubser"],
+        ["Selbst-Platscher", "selbst_platscher"]]</code></pre>
+<p><code>MatchHud</code> baut die Fähigkeiten-Zeile aus <code>get_abilities()</code> und die Endtabelle aus <code>get_stat_columns()</code> (Spaltenzahl daraus). <code>Stats.DEFAULTS</code> bekommt <code>abschuesse</code> und <code>schaden</code>. Den Text „Das Eis gewinnt!“ behalten wir bei Unentschieden. Die Abend-Wertung bleibt unverändert: Siege und Punkte der Arena zählen mit, die vier Sonderpreise bleiben.</p>
+<h4>Arena (<code>modes/arena/</code>)</h4>
+<div class="scroll"><table>
+<tr><th>Datei</th><th>Aufgabe</th></tr>
+<tr><td><code>arena.tscn/.gd</code></td><td>GameMode: Runden, Leben, Schaden, Frostring, RPCs. Knoten: <code>Karte, Waffen, Herde, Anzeige, Kamera</code></td></tr>
+<tr><td><code>arena_map.gd</code></td><td>Rechteck 16:9, Breite <code>breite_basis=1100</code> + <code>breite_pro_spieler=60</code>; Eisblöcke punktsymmetrisch, ohne Zufall; <code>StaticBody2D</code>-Wände; <code>spawn_points(n)</code>, <code>hits_wall(a, b)</code>, <code>random_free_point(margin)</code></td></tr>
+<tr><td><code>arena_weapons.gd</code></td><td>Schüsse verwalten, treffen, zeichnen</td></tr>
+<tr><td><code>arena_overlay.gd</code></td><td>Lebensbalken, Frostring, Fadenkreuz (<code>z_index</code> 5)</td></tr>
+</table></div>
+<ul>
+<li>Kamera steht fest und zeigt die ganze Arena (wie <code>_fit_camera</code> der Eisscholle).</li>
+<li><code>prepare_round</code> setzt nach <code>spawn_walruses</code> auf dem Host je Walross <code>face_aim = true</code>, <code>acceleration = 1300</code>, <code>max_speed = 260</code> und <code>friction_factor = 2.5</code>: griffig statt rutschig.</li>
+<li><strong>Fisch-Kanone</strong> (Maustaste halten): alle 0,35 s, 620 px/s, Radius 10, Reichweite 870 px, Schaden 10, Stoß 90 per <code>receive_push</code>. Der erste Treffer zählt: geprüft wird je Tick die Strecke gegen Wände und Walrosse, nicht nur der Endpunkt. Der Schütze trifft sich nie selbst.</li>
+<li>Waffen gehen nur, wenn <code>alive and controls_enabled</code> und <code>roar_time</code>, <code>slip_time</code> und <code>anchor_time</code> null sind.</li>
+<li>Aller Schaden läuft durch <code>deal_damage(target, amount, from_id, reason)</code>. Es kappt am Restleben, zählt <code>schaden</code> (nur an Gegnern) und merkt den Abschuss. Verursacher, die gegangen sind, gelten wie in <code>_walrus_fell</code> als 0.</li>
+<li>Rundenende prüft <code>_check_round_over()</code> einmal am Tick-Ende, damit Doppel-K.-o. ein Unentschieden ist. 1 s Nachlauf ohne Schaden, dann Steuerung aus, Punkte und <code>round_finished</code>. Rundentoken wie in der Eisscholle.</li>
+<li>Frostring: ab <code>frost_ab=60</code> schrumpft ein Kreis in 45 s vom umschreibenden Radius auf 0; außerhalb 8 Schaden/s, Verursacher 0. Callout <code>sudden_death</code>. Bots bekommen den sicheren Kreis über <code>bot_home</code>.</li>
+<li>Ausgeschiedene schauen zu. Verlässt jemand das Match: <code>knock_out()</code> und prüfen.</li>
+<li>RPCs: <code>_reset_round()</code>, <code>_spawn_shot(id, start, velocity, owner)</code>, <code>_remove_shot(id, pos, hit)</code> zuverlässig; <code>_mode_state(elapsed, data)</code> unzuverlässig mit 20/s.</li>
+<li>Der normale Battle Cry (Druckwelle) bleibt in diesem Paket aktiv.</li>
+</ul>
+<pre><code>[arena]
+name="Battle-Cry-Arena"
+beschreibung="Fisch-Kanonen, Robben-Granaten und Gebrüll: Das letzte Walross gewinnt."
+szene="res://modes/arena/arena.tscn"
+siege_fuer_match=3
+max_runden=9</code></pre>
+<p>Der Text unter <code>beschreibung</code> nennt jeweils nur, was das Paket schon kann. Sounds: <code>kanone</code>, <code>treffer</code>, <code>ko</code>. README Abschnitt 12 benutzt „arena“ bisher als Beispiel-ID → auf <code>rennen</code> ändern. Dort auch die neuen Haken ergänzen.</p>
+</section>
+
+<section id="stage-2" class="card">
+<h3>Paket 2 · Brüll-Super</h3>
+<p>Wer brüllt, steht still, kann nicht schießen und nimmt 1,5-fachen Schaden. Die Ladung wächst mit <strong>Dauer × Lautstärke</strong>. Loslassen (oder verstummen) löst aus.</p>
+<figure>
+<svg class="wide" viewBox="0 0 400 270" role="img" aria-labelledby="d2t">
+<title id="d2t">Ablauf: brüllen, laden, loslassen, Super</title>
+<rect class="box" x="130" y="8" width="140" height="42" rx="8"/><text class="b" x="200" y="34" text-anchor="middle">Bereit</text>
+<path class="ln" d="M200 50V84"/><path class="hd" d="M194 80h12l-6 10z"/><text class="m" x="212" y="72">E halten / brüllen</text>
+<rect class="hot" x="80" y="90" width="240" height="60" rx="8"/><text class="b" x="200" y="115" text-anchor="middle">Lädt – verwundbar</text><text class="m" x="200" y="136" text-anchor="middle">steht still, Schaden ×1,5</text>
+<path class="ln" d="M130 150V206"/><path class="hd" d="M124 202h12l-6 10z"/><text class="m" x="8" y="182">unter 35 %: verpufft</text>
+<path class="ln" d="M280 150V206"/><path class="hd" d="M274 202h12l-6 10z"/><text class="m" x="290" y="182">ab 35 %</text>
+<rect class="box" x="30" y="212" width="150" height="48" rx="8"/><text x="105" y="241" text-anchor="middle">1 s Pause, kein Super</text>
+<rect class="hot" x="220" y="212" width="160" height="48" rx="8"/><text class="b" x="300" y="233" text-anchor="middle">Schallwelle Stufe 1–3</text><text class="m" x="300" y="250" text-anchor="middle">dann 6 s Pause</text>
+</svg>
+<figcaption>Nach einer Pause zählt erst neues Brüllen; wer bei 100 % weiterhält, bleibt verwundbar.</figcaption>
+</figure>
+<h4>Kern</h4>
+<pre><code># input_sync.gd
+var hold_roar := false   # der Modus schaltet es in setup_mode an, in _exit_tree aus
+const KEY_ROAR := 0.7
+# EMPTY_INPUT zusätzlich: "roar": 0.0 (0..1), "roar_db": 0.0 (0 = Taste)
+func _local_roar() -&gt; float:
+    var key := KEY_ROAR if key_cry_enabled and Input.is_action_pressed("battle_cry") else 0.0
+    return maxf(key, Mic.roar_strength())
+
+# microphone.gd
+func roar_strength() -&gt; float   # 0 unter Schwelle; threshold_db → 0.4 … level3_db → 1.0
+# walrus_herd.gd
+var battle_cry_enabled := true  # aus: _on_battle_cry_requested und Bot-Schreie tun nichts</code></pre>
+<ul>
+<li>Nur <code>hold_roar</code> schaltet um: <code>_handle_key_cry</code> ruht, <code>request_battle_cry</code> und <code>_receive_cry</code> tun nichts. <code>InputSync.clear()</code> darf den Schalter <em>nicht</em> zurücksetzen – <code>match.gd</code> ruft es nach <code>setup_mode()</code> auf.</li>
+<li><code>roar_strength()</code> ist 0 bei Quelle „Taste“, ohne Brüll-Test, während Messung/Aufnahme und bei Push-to-Roar ohne E. Übers Netz gehen weiter nur Zahlen, nie Ton. Die Schrei-Erkennung (<code>_detect</code>, <code>_fire</code>) für die Eisscholle bleibt unverändert.</li>
+<li><code>_receive_input</code> bekommt <code>roar</code> (0..1 begrenzt) und <code>roar_db</code> (−80..0 begrenzt); Nicht-Endliches wird 0. Zur Mikrofon-Stärke gehört <code>Mic.current_db</code>, zur Taste 0.</li>
+</ul>
+<h4>Arena (<code>arena_roar.gd</code>, Knoten <code>Bruellen</code>)</h4>
+<pre><code># Host, je Walross und Tick; ready = cry_cd, sprint/anchor/slip_time alle 0
+if roar &gt; 0.0 and ready and may_start:      # may_start: seit der Pause einmal still gewesen
+    charge = minf(charge + roar * delta / load_time, 1.0)   # super_ladezeit = 2.5
+    w.roar_time = 0.1       # vorhandener Zustand: steht still, Maul offen, synchron
+elif charge &gt; 0.0 and quiet_for &gt; 0.25:     # Luftholen unterbricht nicht
+    release(w, charge)</code></pre>
+<ul>
+<li><code>ready</code> gilt nur für den Beginn; beim Luftholen bleibt <code>roar_time</code> gesetzt, damit man in der Lücke weder läuft noch schießt. Ausrutschen bricht das Laden ab: Ladung weg, 1 s Pause (<code>cry_cd = 1</code>, ebenso beim Verpuffen).</li>
+<li>Volle Ladung dauert 2,5 s bei Urschrei-Lautstärke, gut 3,5 s per Taste, rund 6 s beim leisen Grunzen: länger <em>und</em> lauter lohnt sich.</li>
+<li>Schallwelle als Ring um das Walross, geht durch Wände und löscht Schüsse im Radius (später auch Granaten und Fallen von Gegnern):</li>
+</ul>
+<div class="scroll"><table>
+<tr><th>Stufe</th><th>ab Ladung</th><th>Radius</th><th>Schaden</th><th>Stoß</th></tr>
+<tr><td>1 Grunzen</td><td>35 %</td><td>180</td><td>20</td><td>300</td></tr>
+<tr><td>2 Brüllen</td><td>70 %</td><td>280</td><td>40</td><td>480</td></tr>
+<tr><td>3 Urschrei</td><td>100 %</td><td>420</td><td>65</td><td>700</td></tr>
+</table></div>
+<ul>
+<li>Auslösen: <code>w.start_roar()</code>, danach <code>cry_cd = super_cooldown</code> (6 s); <code>Stats.record_battle_cry</code> mit lautestem <code>roar_db</code> seit Ladebeginn; <code>herd.battle_cry_performed.emit(…)</code> – damit ruft <code>match.gd</code> den „Urschrei“ von selbst. RPC <code>_super_fx(peer_id, level)</code>: <code>Extras.play_voice("schrei_N")</code> + <code>RingEffect</code>.</li>
+<li>Ladung geht in <code>_mode_state</code> mit. <code>arena_overlay</code> zeichnet bei allen einen wachsenden Ring (weiß → gelb → rot), <code>get_charge()</code> speist den HUD-Balken. Ladebeginn: Sound <code>laden</code>.</li>
+<li>Bots brüllen 2–4 s, wenn niemand unter 300 px steht.</li>
+</ul>
+</section>
+
+<section id="stage-3" class="card">
+<h3>Paket 3 · Robben-Granate und Eiszapfen-Falle</h3>
+<p>Neue Aktionen <code>grenade</code> (rechte Maustaste, Bit 16) und <code>trap</code> (Q, Bit 32); beide als Flanke auswerten: einmal pro Tastendruck.</p>
+<div class="scroll"><table>
+<tr><th>Waffe</th><th>Ablauf</th><th>Wirkung</th></tr>
+<tr><td>Robben-Granate<br>Pause 5 s</td><td>Fliegt 0,8 s im Bogen über Hindernisse zum Zielpunkt (höchstens 420 px, in die Arena begrenzt, sonst nächster freier Punkt), ruft 0,6 s „Ork!“, explodiert</td><td>Radius 110, Schaden 35 in der Mitte → 15 am Rand, Stoß 350. Wer dahinter steht, wird auch getroffen. Werfer selbst: halber Schaden</td></tr>
+<tr><td>Eiszapfen-Falle<br>Pause 6 s</td><td>Legt man unter sich; nach 1 s scharf; lebt 25 s; höchstens 2 pro Spieler, die älteste verschwindet</td><td>Gegner im Umkreis 34 px: Schaden 25 und vorhandenes <code>w.slip(1.2, owner)</code>. Eigene Falle wirkt nicht. Für Gegner nur blass sichtbar</td></tr>
+</table></div>
+<ul>
+<li>Beides lebt in <code>arena_weapons.gd</code> neben den Schüssen. Die Flugbahn folgt aus Start, Ziel und Zeit.</li>
+<li>RPCs: <code>_throw(id, kind, from, to, owner)</code>, <code>_explode(id, kind, pos)</code>, <code>_place_trap(id, pos, owner)</code>, <code>_remove_trap(id, triggered)</code>. <code>kind</code> ist zunächst nur <code>"robbe"</code>; Paket 4 ergänzt das Netzteil.</li>
+<li>Abschuss per Falle oder Granate nach dem eigenen Ausscheiden zählt noch; ein Selbst-Abschuss gibt keinen Punkt. Alles verschwindet in <code>_reset_round</code>.</li>
+<li>Die Schallwelle löscht gegnerische Granaten und Fallen. <code>get_abilities()</code> zeigt: Fisch [LMB], Granate [RMB], Falle [Q], Sprint, Hieb [F], Anker, Brüllen [E / Mikro].</li>
+<li>Bots: gelegentlich Granate auf 200–420 px, selten Falle. Sounds: <code>explosion</code>, <code>falle</code>; Ork-Ruf = vorhandenes <code>robbe</code>.</li>
+</ul>
+</section>
+
+<section id="stage-4" class="card">
+<h3>Paket 4 · Insider-Power-ups</h3>
+<div class="scroll"><table>
+<tr><th>Power-up</th><th>Wirkung</th><th>Anzeige</th></tr>
+<tr><td>Explodierendes PC-Netzteil (N)</td><td>Der nächste Granatenwurf ist ein Netzteil, unabhängig von der Pause: Zünder 1,5 s, Radius 190, Schaden 60 → 25, Stoß 500. Getroffene haben 2 s „Kurzschluss“: keine Waffen, kein Brüllen</td><td>Qualmender Kasten mit Lüfter, Funken, Blitz</td></tr>
+<tr><td>Scharfe Pizza (P)</td><td>6 s Feuerspucken statt Fisch: Kegel 170 px, 50°, 3 Schaden alle 0,1 s, nicht durch Wände; Tempo ×1,3</td><td>Rotes Glühen, Flammenkegel</td></tr>
+<tr><td>Schischa rauchen (S)</td><td>Rauchwolke am Fundort, Radius 160, 8 s. Der Finder heilt darin 6 Leben/s. Wer drin ist, ist von außen unsichtbar</td><td>Wolke über den Walrossen (<code>z_index</code> 15): von außen dicht, von innen und für Ausgeschiedene durchscheinend</td></tr>
+</table></div>
+<ul>
+<li>Neuer Knoten <code>PowerUps</code> (<code>arena_power_ups.gd</code>): Host legt alle <code>powerup_intervall=8</code> s einen zufälligen aktiven Typ auf <code>random_free_point</code> (40 px von Wänden, möglichst 120 px von Walrossen), höchstens 3, je 15 s. Reichweite 40 px, das nächste Walross gewinnt.</li>
+<li>Erkennbar an Symbol, Farbe <em>und</em> Buchstabe; beim Einsammeln Ring, Sound <code>bonus</code> und <code>announcement</code> nur für Netzteil („NETZTEIL!“). Wirkung erneut einsammeln = Dauer neu; verschiedene wirken gleichzeitig.</li>
+<li>Der Zustand gehört der Arena (Peer-ID → Restzeiten) und geht als Bits in <code>_mode_state</code> mit. <strong>Keine neuen Bits im Walross</strong> – 1024/2048/4096 sind im Plan zu #4 für die Eisscholle vergeben.</li>
+<li>Pizza-Tempo setzt <code>max_speed</code> und <code>acceleration</code> und stellt sie danach auf die Config-Werte zurück. Frostring-Schaden gilt auch im Rauch, Heilung endet bei 100.</li>
+<li>Bots zielen nicht auf Walrosse im Rauch. Sounds: <code>bonus</code>, <code>netzteil</code>, <code>feuer</code>, <code>blubbern</code>.</li>
+<li>Schalter: Lobby-Häkchen <code>powerups</code>, dazu <code>powerup_netzteil/pizza/schischa</code> je true/false.</li>
+</ul>
+<pre><code>lobby_optionen=[{"key": "powerups", "name": "Power-ups"}]
+powerups=true</code></pre>
+</section>
+</section>
+
+<section id="entscheidungen">
+<h2>Offene Entscheidungen</h2>
+<p>Ohne Antwort im Pull Request gilt die Empfehlung.</p>
+<div class="q"><h3>1 · Wie gewinnt man eine Runde?</h3>
+<p><strong>A:</strong> Letztes Walross – passt zum Match-Ablauf; wer früh ausscheidet, schaut höchstens rund 105 s zu. <strong>B:</strong> Wiederbelebung, 3 Minuten, meiste Abschüsse – niemand wartet, aber lange Runden und keine Spannung am Ende.</p>
+<p><strong>Empfehlung: A.</strong></p></div>
+<div class="q"><h3>2 · „Am längsten und lautesten“: jeder für sich oder Duell?</h3>
+<p><strong>A:</strong> Jeder lädt seinen eigenen Super; länger und lauter = schneller und stärker. <strong>B:</strong> Brüllen mehrere, bekommt nur der Beste einen Super. Wettstreit, aber wer leise ist oder keine Mikrofon-Quelle nutzt, geht meist leer aus.</p>
+<p><strong>Empfehlung: A.</strong></p></div>
+<div class="q"><h3>3 · Wie stark zählt Taste E gegen das Mikrofon?</h3>
+<p><strong>A:</strong> 70 % – lautes Brüllen ist schneller, leises langsamer. <strong>B:</strong> 100 % – gleiche Chancen, dann brüllt aber keiner mehr echt.</p>
+<p><strong>Empfehlung: A.</strong></p></div>
+</section>
+
+<section id="risiken">
+<h2>Risiken</h2>
+<div class="scroll"><table>
+<tr><th>Risiko</th><th>Umgang</th></tr>
+<tr><td>Kern-Änderungen stören die Eisscholle</td><td>Alle neuen Schalter sind standardmäßig aus; die bestehenden Tests müssen unverändert grün bleiben.</td></tr>
+<tr><td><code>hold_roar</code> bleibt nach dem Match an</td><td><code>_exit_tree</code> der Arena setzt zurück; Test wechselt Arena → Eisscholle.</td></tr>
+<tr><td>Zu viele Pakete bei 12 Spielern</td><td>Höchstens rund 35 Schüsse/s, je zwei kleine Pakete; Messlauf mit 12 Bots in Paket 1.</td></tr>
+<tr><td>Schuss wirkt auf Clients versetzt</td><td>Im LAN wenige Millisekunden; es zählt der Host, <code>_remove_shot</code> nennt den echten Trefferpunkt.</td></tr>
+<tr><td>Balance</td><td>Alle Werte in <code>[arena]</code>, per <code>--mode-set</code> im Testlauf änderbar.</td></tr>
+<tr><td>Lautsprecher laden fremde Supers</td><td>Wie bisher: Headset oder Push-to-Roar (README Abschnitt 5).</td></tr>
+<tr><td>Manipulierter Client sendet volle Brüllstärke oder sieht durch Rauch</td><td>Werte werden begrenzt; mehr ist auf einer LAN-Party akzeptiert.</td></tr>
+<tr><td>Gleichzeitige Arbeit am Paket „Power-ups“ der Eisscholle (#4)</td><td>Arena-Power-ups fassen das Walross nicht an; Konflikte höchstens bei Protokollversion und Sound-Liste.</td></tr>
+</table></div>
+</section>
+
+<section id="tests">
+<h2>Tests</h2>
+<p>Headless nach dem Muster von <code>test_ereignisse.gd</code> (Modus ohne Netz, Uhr von Hand). Neue Datei <code>tests/test_arena.gd</code>, je Paket erweitert; vor jedem Lauf <code>--headless --import</code>. Alle vorhandenen Headless-Tests bleiben grün. <code>test_mikrofon.gd</code> wird in Paket 2, <code>test_lobby_optionen.gd</code> in Paket 4 ergänzt.</p>
+<div class="scroll"><table>
+<tr><th>Akzeptanzkriterium</th><th>Nachweis</th></tr>
+<tr><td>Arena ist wählbar und mit 2–12 Spielern spielbar (P1)</td><td>Startplätze frei, überlappungsfrei, nicht in Wänden; Schuss trifft Gegner, nicht den Schützen, nicht durch Wände; 10 Treffer = Abschuss, 1 Punkt, <code>abschuesse</code> +1; Doppel-K.-o. = Unentschieden; Runde endet spätestens durch Frost; Eingaben ohne neue Schlüssel funktionieren; Standardwerte der neuen GameMode-Haken.</td></tr>
+<tr><td>Länger und lauter lädt schneller, Brüllen macht verwundbar (P2)</td><td>Ladezeit bei 0,4 / 0,7 / 1,0; Schaden ×1,5 nur beim Laden; kein Schuss und keine Bewegung; Lücke 0,2 s hält, 0,3 s löst aus; unter 35 % verpufft; Stufen 1–3; kein doppelter Battle Cry; <code>hold_roar</code> ist nach dem Modus aus. <code>roar_strength()</code>: Schwelle, Push-to-Roar, ohne Kalibrierung 0.</td></tr>
+<tr><td>Granate und Falle wirken (P3)</td><td>Schaden Mitte/Rand, Werfer halb; Falle erst nach 1 s scharf, eigene wirkt nicht, dritte verdrängt die älteste; gehaltene Taste wirft nur einmal; Super löscht gegnerische; Reset räumt auf.</td></tr>
+<tr><td>Drei Power-ups wirken und sind abschaltbar (P4)</td><td>Jede Wirkung samt Ablauf; Netzteil genau ein Wurf; Kurzschluss sperrt 2 s; Tempo danach normal; Heilung nur für den Finder und nur im Rauch, höchstens 100; Schalter aus → in 90 s nichts, Einzelschalter aus → Typ nie.</td></tr>
+<tr><td>Host-autoritativ und synchron</td><td>Je Paket Host + 2 Clients mit <code>--bot --headless</code>: gleiche <code>[Arena]</code>-Logzeilen (Abschuss, Super, Explosion, Power-up), keine Skriptfehler. Einmal mit Fenster: Screenshots von Host und Client, Zielen per Maus und Lesbarkeit des HUD prüfen. Danach ein Match Eisscholle.</td></tr>
+</table></div>
+<pre><code>Godot --headless --path . -- --name=Horst --host --modus=arena --autostart=3 --bot \
+  --mode-set=siege_fuer_match:2,frost_ab:20.0 --quit=120</code></pre>
+<p><code>--modus</code> ist neu: Bisher wählt die Kommandozeile keinen Modus, gestartet wird der erste der Config. Paket 1 ergänzt das Test-Argument in <code>_handle_dev_args</code> (<code>main_menu.gd</code>; Host, nach dem Hosten <code>Network.set_lobby_mode</code>) samt README-Zeile in Abschnitt 7 und Kommentar.</p>
+</section>
+
+<section id="reihenfolge">
+<h2>Umsetzungsreihenfolge</h2>
+<ol>
+<li><a href="#stage-1">Paket 1</a>: Eingabe → Walross/Herde-Schalter → HUD-Haken und Statistik → Karte → Runden, Leben, Frost → Kanone → Bots, <code>--modus</code>, Tests.</li>
+<li><a href="#stage-2">Paket 2</a>: <code>roar_strength</code> und <code>hold_roar</code> → Laden und Verwundbarkeit → Schallwelle → Anzeige, Bots, Tests.</li>
+<li><a href="#stage-3">Paket 3</a>: Tasten → Granate → Falle → Zusammenspiel mit Super → HUD, Bots, Tests.</li>
+<li><a href="#stage-4">Paket 4</a>: Fundstücke und Schalter → Netzteil → Pizza → Schischa → Anzeige, Sounds, Tests.</li>
+<li>In jedem Paket zuletzt: README, Config-Kommentare, Protokollversion, Drei-Instanzen-Lauf.</li>
+</ol>
+</section>
+
+</main>
+</body>
+</html>
