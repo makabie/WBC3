@@ -102,3 +102,9 @@ save("robbe", sum((tone(lambda t, f=f: f * (1 - t), 0.16, saw, 0.005, 0.06) + [0
                    for f in (520, 460, 560)), []))  # „Ork! Ork! Ork!“
 # Power-ups
 save("powerup", sum((tone(lambda t, f=f: f, 0.09, math.sin, 0.003, 0.05) for f in (660, 880, 1175, 1568)), []))  # „Pling-pling!“
+# Battle-Cry-Arena
+save("kanone", mix(tone(lambda t: 300 - t * 900, 0.14, saw, 0.002, 0.1),
+                   noise(0.1, 0.001, 0.08, 0.7)))   # „Plopp!“ der Fisch-Kanone
+save("treffer", mix(noise(0.12, 0.001, 0.1, 0.5),
+                    tone(lambda t: 220 - t * 600, 0.12, math.sin, 0.001, 0.1)))  # nasses Klatschen
+save("ko", sum((tone(lambda t, f=f: f * (1 - 0.4 * t), 0.22, saw, 0.005, 0.12) for f in (440, 330, 220)), []))  # „Wäh-wäh-wääh“

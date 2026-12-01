@@ -1,0 +1,26 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://modes/arena/arena.gd" id="1"]
+[ext_resource type="Script" path="res://modes/arena/arena_map.gd" id="2"]
+[ext_resource type="Script" path="res://core/walrus/walrus_herd.gd" id="3"]
+[ext_resource type="Script" path="res://modes/arena/arena_weapons.gd" id="4"]
+[ext_resource type="Script" path="res://modes/arena/arena_overlay.gd" id="5"]
+
+[node name="Arena" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Karte" type="Node2D" parent="."]
+script = ExtResource("2")
+
+[node name="Herde" type="Node2D" parent="."]
+script = ExtResource("3")
+
+[node name="Waffen" type="Node2D" parent="."]
+z_index = 4
+script = ExtResource("4")
+
+[node name="Anzeige" type="Node2D" parent="."]
+z_index = 5
+script = ExtResource("5")
+
+[node name="Kamera" type="Camera2D" parent="."]

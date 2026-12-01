@@ -87,6 +87,25 @@ func get_status_text() -> String:
 	return ""
 
 
+## Alle PCs: Fähigkeiten-Zeile unten im HUD. Jeder Eintrag ist
+## {"key": String, "label": String, "ready": bool}. Leer = die vier
+## Standard-Fähigkeiten (Sprint, Hieb, Anker, Battle Cry) wie bisher.
+func get_abilities() -> Array[Dictionary]:
+	return []
+
+
+## Alle PCs: Ladebalken im HUD (0..1). -1 = der Taste-E-Balken wie bisher.
+func get_charge() -> float:
+	return -1.0
+
+
+## Alle PCs: modusabhängige Spalten der Statistik am Matchende, je
+## [Überschrift, Stats-Schlüssel]. Name, Siege, Punkte, Battle Cries und
+## lautester Schrei stehen immer dabei.
+func get_stat_columns() -> Array:
+	return [["Rausschubser", "rausschubser"], ["Selbst-Platscher", "selbst_platscher"]]
+
+
 ## Host: Ist das Match vorbei? Standard: Jemand hat „siege_fuer_match“
 ## Runden gewonnen oder „max_runden“ sind gespielt.
 func is_match_over(round_wins: Dictionary, rounds_played: int) -> bool:

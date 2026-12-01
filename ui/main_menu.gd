@@ -432,6 +432,12 @@ func _handle_dev_args() -> void:
 		_autostart_delay = float(args["autostart-delay"])
 	if args.has("host"):
 		_on_host_pressed()
+		# --modus=arena: diesen Spielmodus wählen (sonst der erste der Config)
+		if args.has("modus"):
+			if ModeRegistry.has_mode(args["modus"]):
+				Network.set_lobby_mode(args["modus"])
+			else:
+				push_warning("Unbekannter Spielmodus: %s" % args["modus"])
 	elif args.has("join"):
 		%IpEingabe.text = args["join"]
 		_join(args["join"])
