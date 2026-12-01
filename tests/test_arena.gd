@@ -1,6 +1,7 @@
 extends SceneTree
 ## Automatischer Test der Battle-Cry-Arena (Paket 1: Karte, Leben, Runden,
-## Frostring, Fisch-Kanone, Bots; Paket 2: Brüll-Super) und der
+## Frostring, Fisch-Kanone, Bots; Paket 2: Brüll-Super; Paket 3: Robben-
+## Granate und Eiszapfen-Falle) und der
 ## modusneutralen Kern-Haken.
 ## Start: Godot_console.exe --headless --path . -s res://tests/test_arena.gd
 ##
@@ -36,6 +37,15 @@ func _initialize() -> void:
 	_test_roar_no_double_cry()
 	_test_roar_sync_and_bots()
 	_test_roar_mode_switch()
+	_test_bomb_input()
+	_test_grenade_flight_and_blast()
+	_test_grenade_target()
+	_test_grenade_edge_and_pause()
+	_test_trap()
+	_test_trap_limit_and_lifetime()
+	_test_roar_clears_bombs()
+	_test_bomb_kill_credit_and_reset()
+	_test_bomb_sync_and_bots()
 
 	root.get_node("Network").players = {}
 	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
@@ -748,6 +758,336 @@ func _test_roar_mode_switch() -> void:
 	input_sync.active = false
 	_check(requested == [2], "Einzelschrei geht wieder an den Host (%s)" % [requested])
 	_check(input_sync._read_keyboard().get("roar") == 0.0, "Ohne hold_roar keine Brüllstärke in der Eingabe")
+
+
+# ---------------------------------------------------------------------------
+# Paket 3: Robben-Granate und Eiszapfen-Falle
+# ---------------------------------------------------------------------------
+
+## Eingabe von Walross id: nur diese Tasten (Rest aus).
+func _keys(id: int, extra: Dictionary) -> void:
+	var input := {"dir": Vector2.ZERO, "sprint": false, "tusk": false, "anchor": false}
+	input.merge(extra, true)
+	root.get_node("InputSync").set_input(id, input)
+
+
+## Zwei Walrosse in der oberen Reihe: a links bei x = ax, b bei x = bx.
+func _place_at(mode: Node, ax: float, bx: float) -> float:
+	var top: float = mode.map.rect.position.y + 60.0
+	_walrus(mode, 1).position = Vector2(ax, top)
+	_walrus(mode, 2).position = Vector2(bx, top)
+	return top
+
+
+func _test_bomb_input() -> void:
+	print("Granate und Falle: Eingabe")
+	var input_sync: Node = root.get_node("InputSync")
+	_check(input_sync._pack_buttons({"grenade": true}) == 16, "grenade = Bit 16")
+	_check(input_sync._pack_buttons({"trap": true}) == 32, "trap = Bit 32")
+	_check(input_sync._pack_buttons({"dir": Vector2.ZERO, "sprint": true}) == 1, "Alte Eingabe ohne grenade/trap lässt sich packen")
+	_check(input_sync.EMPTY_INPUT.get("grenade") == false and input_sync.EMPTY_INPUT.get("trap") == false,
+		"EMPTY_INPUT hat grenade und trap")
+	input_sync.clear()
+	input_sync._receive_input(Vector2.ZERO, 16 | 8, Vector2.ZERO)
+	var got: Dictionary = input_sync.get_input(0)
+	_check(got.get("grenade") == true and got.get("trap") == false and got.get("fire") == true, "Host entpackt grenade")
+	input_sync._receive_input(Vector2.ZERO, 32, Vector2.ZERO)
+	got = input_sync.get_input(0)
+	_check(got.get("trap") == true and got.get("grenade") == false, "Host entpackt trap")
+	input_sync.clear()
+	_check(InputMap.has_action("grenade") and InputMap.has_action("trap"), "Aktionen grenade und trap in der Input-Map")
+	_check(root.get_node("Network").PROTOCOL_VERSION == "0.11", "Protokollversion ist hochgezählt")
+
+
+func _test_grenade_flight_and_blast() -> void:
+	print("Robben-Granate: Flug und Explosion")
+	var mode := _make_mode(3)
+	var top := _place_at(mode, -300.0, 0.0)
+	_walrus(mode, 3).position = Vector2(mode.map.rect.end.x - 60.0, mode.map.rect.end.y - 60.0)
+	var a: Node = _walrus(mode, 1)
+	var b: Node = _walrus(mode, 2)
+	_check(mode.weapons.try_throw(a, Vector2(-200, top)), "Wurf wird ausgeführt")
+	_check(mode.weapons.grenades.size() == 1, "Granate fliegt")
+	var g: Dictionary = mode.weapons.grenades.values()[0]
+	_check(g["to"].is_equal_approx(Vector2(-200, top)), "Ziel = Zielpunkt (%s)" % g["to"])
+	_run(mode, 0.7)
+	_check(mode.weapons.grenades.size() == 1 and mode.health[2] == 100.0, "Nach 0,7 s fliegt sie noch")
+	var mid: Vector2 = mode.weapons.grenades.values()[0]["pos"]
+	_check(mid.x > -300.0 and mid.x < -200.0, "Flugbahn läuft vom Werfer zum Ziel (%s)" % mid)
+	_run(mode, 0.15)
+	_check(mode.weapons.grenades.is_empty(), "Nach 0,8 s ist sie explodiert")
+	# Schaden nach Abstand: Mitte 35, am Rand 15, Werfer die Hälfte
+	var rec := {}
+	for dist in [0.0, 55.0, 110.0]:
+		mode.health[1] = 100.0
+		mode.health[2] = 100.0
+		a.position = Vector2(-450, top)
+		b.position = Vector2(-300 + dist, top)
+		mode.weapons.grenade_cooldowns.clear()
+		mode.weapons.try_throw(a, Vector2(-300, top)) # Explosion bei x = -300
+		a.position = Vector2(mode.map.rect.position.x + 20.0, mode.map.rect.end.y - 30.0) # Werfer weg
+		_run(mode, 0.9)
+		rec[dist] = 100.0 - mode.health[2]
+	_check(absf(rec[0.0] - 35.0) < 0.5, "Mitte: 35 Schaden (%s)" % rec[0.0])
+	_check(absf(rec[55.0] - 25.0) < 0.5, "Halber Radius: 25 Schaden (%s)" % rec[55.0])
+	_check(absf(rec[110.0] - 15.0) < 0.5, "Rand: 15 Schaden (%s)" % rec[110.0])
+	# Stoß: Der Getroffene ist „vom Werfer berührt“ (receive_push merkt es sich)
+	b.last_touched_by = 0
+	b.position = Vector2(-250, top)
+	a.position = Vector2(-300, top)
+	mode.weapons.grenade_cooldowns.clear()
+	mode.weapons.try_throw(a, Vector2(-300, top))
+	_run(mode, 0.9)
+	_check(b.last_touched_by == 1, "Treffer stößt den Getroffenen (vom Werfer berührt)")
+	# Werfer selbst: halber Schaden
+	mode.health[1] = 100.0
+	a.position = Vector2(-300, top)
+	b.position = Vector2(mode.map.rect.end.x - 60.0, top)
+	mode.weapons.grenade_cooldowns.clear()
+	mode.weapons.try_throw(a, a.position)
+	_run(mode, 0.9)
+	_check(absf((100.0 - mode.health[1]) - 17.5) < 0.5, "Werfer selbst: halber Schaden (%s)" % (100.0 - mode.health[1]))
+	_check(root.get_node("Stats").get_value(1, "schaden") > 0, "Schaden an Gegnern wird gezählt")
+	# Außerhalb des Radius und hinter Wänden
+	mode.health[2] = 100.0
+	b.position = Vector2(-300 + 200.0, top)
+	mode.weapons.grenade_cooldowns.clear()
+	mode.weapons.try_throw(a, a.position)
+	_run(mode, 0.9)
+	_check(mode.health[2] == 100.0, "Außerhalb des Radius: kein Schaden")
+	var block: Rect2 = mode.map.blocks[0]
+	var c := block.get_center()
+	a.position = Vector2(mode.map.rect.position.x + 40.0, top)
+	mode.health[2] = 100.0
+	b.position = c
+	mode.weapons.grenade_cooldowns.clear()
+	mode.weapons.arena.throw_grenade(99, "robbe", a.position, c + Vector2(block.size.x / 2.0 + 30.0, 0), 1)
+	_run(mode, 0.9)
+	_check(mode.health[2] < 100.0, "Wer hinter einer Wand steht, wird auch getroffen (%s)" % mode.health[2])
+	_done(mode)
+
+
+func _test_grenade_target() -> void:
+	print("Robben-Granate: Zielpunkt")
+	var mode := _make_mode(2)
+	var top := _place_at(mode, 0.0, 300.0)
+	var a: Node = _walrus(mode, 1)
+	var far: Vector2 = mode.weapons.grenade_target(a.position, a.position + Vector2(0, 1000))
+	_check(far.distance_to(a.position) <= 420.01, "Höchstens 420 px weit (%s)" % far.distance_to(a.position))
+	var out: Vector2 = mode.weapons.grenade_target(a.position, Vector2(0, -5000))
+	_check(mode.map.rect.has_point(out), "Ziel bleibt in der Arena")
+	var block: Rect2 = mode.map.blocks[0]
+	var inside := block.get_center()
+	var from := Vector2(block.position.x - 150.0, inside.y)
+	var t: Vector2 = mode.weapons.grenade_target(from, inside)
+	_check(mode.map.is_free(t), "Ziel im Eisblock: nächster freier Punkt (%s)" % t)
+	_check(t.distance_to(from) < inside.distance_to(from), "… auf dem Weg zurück zum Werfer")
+	_done(mode)
+
+
+func _test_grenade_edge_and_pause() -> void:
+	print("Robben-Granate: Flanke, Pause, Sperren")
+	var mode := _make_mode(2)
+	_place_at(mode, -300.0, 300.0)
+	var a: Node = _walrus(mode, 1)
+	_keys(1, {"grenade": true, "aim": Vector2(-200, a.position.y)})
+	mode.tick(STEP)
+	_check(mode.weapons.grenades.size() == 1, "Tastendruck wirft eine Granate")
+	_run(mode, 1.0)
+	_check(mode.weapons.grenades.size() == 0 and mode.weapons.grenade_cooldowns[1] > 3.5, "Explodiert; Pause läuft")
+	_run(mode, 5.0)
+	_check(mode.weapons.grenades.is_empty(), "Gehaltene Taste wirft nicht erneut (Flanke)")
+	_keys(1, {"grenade": false})
+	mode.tick(STEP)
+	_keys(1, {"grenade": true, "aim": Vector2(-200, a.position.y)})
+	mode.tick(STEP)
+	_check(mode.weapons.grenades.size() == 1, "Neuer Tastendruck nach der Pause wirft wieder")
+	_run(mode, 1.0)
+	_keys(1, {"grenade": false})
+	mode.tick(STEP)
+	_keys(1, {"grenade": true})
+	mode.tick(STEP)
+	_check(mode.weapons.grenades.is_empty(), "In der Pause wirft ein Tastendruck nichts")
+	# Gesperrt: Ausrutschen, Brüllen, Anker
+	for state in ["slip_time", "roar_time", "anchor_time"]:
+		mode.weapons.grenade_cooldowns.clear()
+		mode.weapons.trap_cooldowns.clear()
+		_keys(1, {})
+		mode.tick(STEP)
+		a.set(state, 1.0)
+		_keys(1, {"grenade": true, "trap": true})
+		mode.tick(STEP)
+		_check(mode.weapons.grenades.is_empty() and mode.weapons.traps.is_empty(), "Gesperrt bei %s" % state)
+		a.set(state, 0.0)
+	_done(mode)
+
+
+func _test_trap() -> void:
+	print("Eiszapfen-Falle")
+	var mode := _make_mode(2)
+	var top := _place_at(mode, -300.0, 300.0)
+	var a: Node = _walrus(mode, 1)
+	var b: Node = _walrus(mode, 2)
+	_keys(1, {"trap": true})
+	mode.tick(STEP)
+	_check(mode.weapons.traps.size() == 1, "Q legt eine Falle")
+	var trap: Dictionary = mode.weapons.traps.values()[0]
+	_check(trap["pos"] == a.position and trap["owner"] == 1, "Falle liegt unter dem Walross")
+	_check(mode.weapons.trap_cooldowns[1] > 5.5, "Pause 6 s")
+	# Eigene Falle wirkt nicht, auch nicht scharf
+	_run(mode, 1.5)
+	_check(mode.health[1] == 100.0 and mode.weapons.traps.size() == 1, "Eigene Falle wirkt nicht")
+	# Gegner nahe, aber außerhalb 34 px: nichts
+	b.position = a.position + Vector2(60, 0)
+	_run(mode, 0.2)
+	_check(mode.health[2] == 100.0, "Außerhalb von 34 px: nichts")
+	b.position = a.position + Vector2(30, 0)
+	_run(mode, 0.1)
+	_check(mode.health[2] == 75.0, "Gegner im Umkreis: 25 Schaden (%s)" % mode.health[2])
+	_check(b.slip_time > 1.0 and b.slip_time <= 1.2, "Gegner rutscht aus (%.2f s)" % b.slip_time)
+	_check(mode.weapons.traps.is_empty(), "Ausgelöste Falle verschwindet")
+	_check(root.get_node("Stats").get_value(1, "schaden") == 25, "Fallenschaden zählt für den Besitzer")
+	_done(mode)
+
+	# Erst nach 1 s scharf
+	mode = _make_mode(2)
+	_place_at(mode, -300.0, 300.0)
+	mode.weapons.try_place_trap(_walrus(mode, 1))
+	_walrus(mode, 2).position = _walrus(mode, 1).position + Vector2(10, 0)
+	_run(mode, 0.9)
+	_check(mode.health[2] == 100.0, "Vor dem Scharfwerden (1 s) wirkt sie nicht")
+	_run(mode, 0.2)
+	_check(mode.health[2] == 75.0, "Danach schon")
+	_done(mode)
+
+
+func _test_trap_limit_and_lifetime() -> void:
+	print("Eiszapfen-Falle: Höchstzahl und Lebensdauer")
+	var mode := _make_mode(2)
+	_place_at(mode, -300.0, 300.0)
+	var a: Node = _walrus(mode, 1)
+	var ids: Array = []
+	for i in 3:
+		mode.weapons.trap_cooldowns.clear()
+		a.position.x = -300.0 + i * 100.0
+		mode.weapons.try_place_trap(a)
+		ids.append(mode.weapons._next_id - 1)
+	_check(mode.weapons.traps.size() == 2, "Höchstens 2 Fallen pro Spieler")
+	_check(not mode.weapons.traps.has(ids[0]) and mode.weapons.traps.has(ids[2]), "Die älteste verschwindet")
+	_check(mode.weapons.try_place_trap(a) == false, "In der Pause keine Falle")
+	_walrus(mode, 2).position = Vector2(mode.map.rect.end.x - 50.0, mode.map.rect.end.y - 50.0)
+	_run(mode, 24.0)
+	_check(mode.weapons.traps.size() == 2, "Nach 24 s noch da")
+	_run(mode, 1.2)
+	_check(mode.weapons.traps.is_empty(), "Nach 25 s verschwunden")
+	_done(mode)
+
+
+func _test_roar_clears_bombs() -> void:
+	print("Brüll-Super löscht Granaten und Fallen")
+	var mode := _make_mode(2)
+	_place_pair(mode, 300.0)
+	var a: Node = _walrus(mode, 1)
+	var b: Node = _walrus(mode, 2)
+	# Gegnerische Falle und Granate in Reichweite, eigene Falle daneben
+	mode.weapons.try_place_trap(b)
+	mode.weapons.arena.throw_grenade(50, "robbe", b.position, b.position + Vector2(-100, 0), 2)
+	b.position += Vector2(400, 0) # weit weg, damit nur Falle und Granate zählen
+	mode.weapons.try_place_trap(a)
+	var own_trap: int = mode.weapons.traps.keys().max()
+	_set_roar(1, 1.0)
+	_run(mode, 2.6)
+	_set_roar(1, 0.0)
+	_run(mode, 0.5)
+	_check(not mode.weapons.grenades.has(50), "Gegnerische Granate im Radius gelöscht")
+	var enemy_traps := 0
+	for t in mode.weapons.traps.values():
+		if t["owner"] == 2:
+			enemy_traps += 1
+	_check(enemy_traps == 0, "Gegnerische Falle im Radius gelöscht")
+	_check(mode.weapons.traps.has(own_trap), "Eigene Falle bleibt")
+	_check(mode.health[2] == 100.0, "Gelöschte Granate explodiert nicht")
+	_done(mode)
+
+
+func _test_bomb_kill_credit_and_reset() -> void:
+	print("Granate und Falle: Abschuss, Rundenende")
+	var mode := _make_mode(3)
+	var top := _place_at(mode, -300.0, 100.0)
+	_walrus(mode, 3).position = Vector2(mode.map.rect.end.x - 60.0, mode.map.rect.end.y - 60.0)
+	# Werfer scheidet nach dem Wurf aus – der Abschuss zählt trotzdem
+	mode.weapons.arena.throw_grenade(70, "robbe", Vector2(-300, top), Vector2(100, top), 1)
+	mode.health[2] = 10.0
+	mode.deal_damage(_walrus(mode, 1), 1000.0, 3, "Test")
+	_run(mode, 0.9)
+	_check(not _walrus(mode, 2).alive, "Granate des Ausgeschiedenen tötet noch")
+	_check(root.get_node("Stats").get_value(1, "abschuesse") == 1, "Abschuss zählt nach dem eigenen Ausscheiden")
+	_done(mode)
+
+	# Selbst-Abschuss gibt keinen Punkt
+	mode = _make_mode(2)
+	var rec := _record(mode)
+	top = _place_at(mode, -300.0, 600.0)
+	mode.health[1] = 10.0
+	mode.weapons.try_throw(_walrus(mode, 1), _walrus(mode, 1).position)
+	_run(mode, 0.9)
+	_check(not _walrus(mode, 1).alive and root.get_node("Stats").get_value(1, "abschuesse") == 0,
+		"Selbst-Abschuss gibt keinen Punkt")
+	_done(mode)
+
+	# Rundenende: alles verschwindet
+	mode = _make_mode(2)
+	_place_at(mode, -300.0, 300.0)
+	mode.weapons.try_throw(_walrus(mode, 1), Vector2(-250, 0))
+	mode.weapons.try_place_trap(_walrus(mode, 1))
+	mode._reset_round(0)
+	_check(mode.weapons.grenades.is_empty() and mode.weapons.traps.is_empty(), "Rundenende räumt Granaten und Fallen weg")
+	_check(mode.weapons.grenade_cooldowns.is_empty() and mode.weapons.trap_cooldowns.is_empty(), "… und die Pausen")
+	_done(mode)
+
+
+func _test_bomb_sync_and_bots() -> void:
+	print("Granate und Falle: Anzeige und Bots")
+	var mode := _make_mode(2)
+	_place_at(mode, -300.0, 300.0)
+	# Client-Sicht: Bahn aus Start, Ziel und Alter
+	mode.weapons.reset()
+	mode.weapons.add_grenade(5, "robbe", Vector2(0, 0), Vector2(400, 0), 2)
+	mode.weapons.add_trap(6, Vector2(10, 10), 2)
+	mode.weapons.advance(0.4)
+	_check(mode.weapons.grenades[5]["pos"].is_equal_approx(Vector2(200, 0)), "Client rechnet die Bahn selbst (%s)" % mode.weapons.grenades[5]["pos"])
+	_check(is_equal_approx(mode.weapons.traps[6]["age"], 0.4), "Client zählt das Alter der Falle")
+	_check(mode.weapons.cooldown_left("granate", 2) > 4.0 and mode.weapons.cooldown_left("falle", 2) > 5.0,
+		"Pausen sind auf allen PCs bekannt")
+	_check(is_equal_approx(mode.weapons.arc_height(0.5), 90.0) and mode.weapons.arc_height(0.0) == 0.0, "Bogen: oben in der Mitte")
+	mode.weapons.advance(3.0)
+	_check(mode.weapons.grenades.is_empty(), "Client räumt Granaten ohne Meldung selbst auf")
+	# Fähigkeiten-Zeile
+	var labels := []
+	for ab in mode.get_abilities():
+		labels.append(ab["label"])
+	_check(labels[1] == "Granate [RMB]" and labels[2] == "Falle [Q]", "Fähigkeiten: Granate [RMB], Falle [Q] (%s)" % [labels])
+	var me: int = root.get_node("Network").my_id()
+	if mode.player_ids.has(me):
+		mode.weapons.grenade_cooldowns[me] = 3.0
+		_check(mode.get_abilities()[1]["ready"] == false, "Granate in der Pause: nicht bereit")
+		mode.weapons.grenade_cooldowns[me] = 0.0
+	# Bots werfen auf 200–420 px, legen selten Fallen
+	_place_at(mode, -200.0, 100.0) # 300 px
+	var threw := false
+	var trapped := false
+	for i in 3000:
+		var input: Dictionary = mode.herd._bot_input(1)
+		threw = threw or input.get("grenade", false)
+		trapped = trapped or input.get("trap", false)
+	_check(threw and trapped, "Bots werfen und legen Fallen")
+	_place_at(mode, -100.0, 100.0) # 200 px: Grenze; 100 px: zu nah
+	_place_at(mode, 0.0, 100.0)
+	var close := false
+	for i in 3000:
+		close = close or mode.herd._bot_input(1).get("grenade", false)
+	_check(not close, "Bots werfen nicht auf nahe Gegner")
+	_done(mode)
 
 
 func _check(ok: bool, text: String) -> void:

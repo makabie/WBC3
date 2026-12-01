@@ -9,6 +9,9 @@ extends GameMode
 ##  60 s   Frostring: ein Kreis schrumpft in 45 s auf null, außerhalb kostet
 ##         es Leben – so endet jede Runde
 ##
+## Robben-Granate (rechte Maustaste) und Eiszapfen-Falle (Q) leben in
+## arena_weapons.gd; beide wirken einmal pro Tastendruck (Flanke).
+##
 ## Brüll-Super (arena_roar.gd): E halten oder ins Mikro brüllen lädt, wer
 ## lädt, steht still und nimmt mehr Schaden; Loslassen löst eine Schallwelle
 ## aus. Der normale Battle Cry (Druckwelle der Herde) ruht hier.
@@ -29,6 +32,12 @@ const CAMERA_MARGIN := 70.0
 const BOT_ROAR_DISTANCE := 300.0
 ## … und dann mit dieser Wahrscheinlichkeit pro Tick
 const BOT_ROAR_CHANCE := 0.01
+## Bots werfen auf Gegner in diesem Abstand (Pixel) …
+const BOT_GRENADE_MIN := 200.0
+const BOT_GRENADE_MAX := 420.0
+## … und tun das mit dieser Wahrscheinlichkeit pro Tick; Fallen noch seltener
+const BOT_GRENADE_CHANCE := 0.01
+const BOT_TRAP_CHANCE := 0.002
 
 ## Sekunden seit Rundenbeginn
 var elapsed := 0.0
@@ -51,6 +60,8 @@ var _gone: Dictionary = {}
 var _clock_stopped := false
 ## Bots: Peer-ID → { "until": Rundenzeit, "strength": Brüllstärke }
 var _bot_roars: Dictionary = {}
+## Host: Peer-ID → Tasten (grenade/trap) im letzten Tick, für die Flanke
+var _prev_keys: Dictionary = {}
 
 @onready var map: ArenaMap = $Karte
 @onready var weapons: ArenaWeapons = $Waffen
@@ -168,11 +179,19 @@ func get_abilities() -> Array[Dictionary]:
 	var busy := flags & (Walrus.FLAG_ROAR | Walrus.FLAG_SLIP | Walrus.FLAG_ANCHOR) != 0
 	return [
 		{"key": "fire", "label": "Fisch [LMB]", "ready": flags & Walrus.FLAG_ALIVE != 0 and not busy},
+		{"key": "grenade", "label": "Granate [RMB]",
+			"ready": flags & Walrus.FLAG_ALIVE != 0 and not busy and _off_cooldown("granate")},
+		{"key": "trap", "label": "Falle [Q]",
+			"ready": flags & Walrus.FLAG_ALIVE != 0 and not busy and _off_cooldown("falle")},
 		{"key": "sprint", "label": "Sprint [Leertaste]", "ready": flags & Walrus.FLAG_SPRINT_READY != 0},
 		{"key": "tusk", "label": "Hieb [F]", "ready": flags & Walrus.FLAG_TUSK_READY != 0},
 		{"key": "anchor", "label": "Anker [Shift]", "ready": flags & Walrus.FLAG_ANCHOR_READY != 0},
 		{"key": "cry", "label": "Brüll-Super [E / Mikro]", "ready": flags & Walrus.FLAG_CRY_READY != 0},
 	]
+
+
+func _off_cooldown(kind: String) -> bool:
+	return weapons.cooldown_left(kind, Network.my_id()) <= 0.0
 
 
 ## HUD-Balken: eigene Super-Ladung, solange geladen wird.
@@ -251,6 +270,16 @@ func _update_weapons(delta: float) -> void:
 		var input := InputSync.get_input(w.peer_id)
 		if input.get("fire", false) and can_use_weapons(w):
 			weapons.try_fire(w, map.clamp_point(input.get("aim", w.position)))
+		# Granate und Falle: nur beim Tastendruck (Flanke), nicht beim Halten
+		var prev: Dictionary = _prev_keys.get(w.peer_id, {})
+		var grenade: bool = input.get("grenade", false)
+		var trap: bool = input.get("trap", false)
+		if can_use_weapons(w):
+			if grenade and not prev.get("grenade", false):
+				weapons.try_throw(w, map.clamp_point(input.get("aim", w.position)))
+			if trap and not prev.get("trap", false):
+				weapons.try_place_trap(w)
+		_prev_keys[w.peer_id] = {"grenade": grenade, "trap": trap}
 	weapons.tick(delta)
 
 
@@ -326,6 +355,24 @@ func spawn_shot(id: int, start: Vector2, velocity: Vector2, owner_id: int) -> vo
 	_spawn_shot.rpc(id, start, velocity, owner_id)
 
 
+## Host: Granate (kind „robbe“) bei allen starten.
+func throw_grenade(id: int, kind: String, from: Vector2, to: Vector2, owner_id: int) -> void:
+	_throw.rpc(id, kind, from, to, owner_id)
+
+
+## Host: Granate explodiert bei allen (kind „aus“ = von der Schallwelle gelöscht).
+func explode_grenade(id: int, kind: String, pos: Vector2) -> void:
+	_explode.rpc(id, kind, pos)
+
+
+func place_trap(id: int, pos: Vector2, owner_id: int) -> void:
+	_place_trap.rpc(id, pos, owner_id)
+
+
+func remove_trap(id: int, triggered: bool) -> void:
+	_remove_trap.rpc(id, triggered)
+
+
 ## Host: Schuss bei allen entfernen; pos = echter Endpunkt, hit = Walross getroffen.
 func remove_shot(id: int, pos: Vector2, hit: bool) -> void:
 	_remove_shot.rpc(id, pos, hit)
@@ -356,6 +403,10 @@ func _bot_extra(w: Walrus, input: Dictionary) -> Dictionary:
 	result["aim"] = target.position
 	result["fire"] = w.position.distance_to(target.position) < 500.0 \
 		and not map.hits_wall(w.position, target.position, weapons.shot_radius())
+	var dist := w.position.distance_to(target.position)
+	result["grenade"] = dist >= BOT_GRENADE_MIN and dist <= BOT_GRENADE_MAX \
+		and randf() < BOT_GRENADE_CHANCE
+	result["trap"] = randf() < BOT_TRAP_CHANCE
 	result["roar"] = _bot_roar(w, w.position.distance_to(target.position))
 	result["roar_db"] = 0.0
 	return result
@@ -391,6 +442,7 @@ func _reset_round(new_round_number: int) -> void:
 	weapons.reset()
 	roar.reset()
 	_bot_roars.clear()
+	_prev_keys.clear()
 	Engine.time_scale = 1.0
 	if new_round_number > 0:
 		round_number = new_round_number
@@ -411,6 +463,43 @@ func _remove_shot(id: int, pos: Vector2, hit: bool) -> void:
 		RingEffect.spawn(self, pos, 22.0, Color(1, 0.6, 0.3), 0.25, 1, 3.0)
 	else:
 		RingEffect.spawn(self, pos, 12.0, Color(0.9, 0.95, 1), 0.2, 1, 2.0)
+
+
+## Host → alle: Granate fliegt los (kind ist zunächst nur „robbe“).
+@rpc("authority", "reliable", "call_local")
+func _throw(id: int, kind: String, from: Vector2, to: Vector2, owner_id: int) -> void:
+	weapons.add_grenade(id, kind, from, to, owner_id)
+	Sfx.play("robbe", -4.0) # „Ork!“
+
+
+## Host → alle: Granate ist explodiert (kind „aus“: gelöscht, ohne Knall).
+@rpc("authority", "reliable", "call_local")
+func _explode(id: int, kind: String, pos: Vector2) -> void:
+	weapons.remove_grenade(id)
+	if kind == "aus":
+		RingEffect.spawn(self, pos, 20.0, Color(0.9, 0.95, 1), 0.25, 1, 2.0)
+		return
+	var radius := float(get_setting("granate_radius", 110.0))
+	Sfx.play("explosion", -2.0)
+	RingEffect.spawn(self, pos, radius, Color(1, 0.55, 0.2), 0.4, 2, 6.0)
+	RingEffect.spawn(self, pos, radius * 0.5, Color(1, 0.9, 0.5), 0.3, 1, 8.0)
+
+
+## Host → alle: Falle gelegt.
+@rpc("authority", "reliable", "call_local")
+func _place_trap(id: int, pos: Vector2, owner_id: int) -> void:
+	weapons.add_trap(id, pos, owner_id)
+	Sfx.play("falle", -8.0)
+
+
+## Host → alle: Falle weg (ausgelöst, abgelaufen, verdrängt oder gelöscht).
+@rpc("authority", "reliable", "call_local")
+func _remove_trap(id: int, triggered: bool) -> void:
+	var trap: Dictionary = weapons.traps.get(id, {})
+	weapons.remove_trap(id)
+	if triggered and not trap.is_empty():
+		Sfx.play("rutschen", -4.0)
+		RingEffect.spawn(self, trap["pos"], 40.0, Color(0.7, 0.9, 1.0), 0.35, 2, 4.0)
 
 
 ## Host → alle: ein Walross ist ausgeschaltet.

@@ -153,7 +153,7 @@ func _abort(w: Walrus) -> void:
 
 
 ## Schallwelle: Schaden und Stoß für alle Gegner im Radius (auch hinter
-## Wänden), gegnerische Schüsse im Radius verschwinden.
+## Wänden), gegnerische Schüsse, Granaten und Fallen im Radius verschwinden.
 func _shockwave(source: Walrus, level: int) -> void:
 	var r := radius(level)
 	for target: Walrus in arena.herd.get_alive_walruses():
@@ -168,6 +168,7 @@ func _shockwave(source: Walrus, level: int) -> void:
 		target.receive_push(dir * strength, source.peer_id)
 		arena.deal_damage(target, damage(level), source.peer_id, "Brüll-Super")
 	arena.weapons.clear_shots_near(source.position, r, source.peer_id)
+	arena.weapons.clear_bombs_near(source.position, r, source.peer_id)
 
 
 ## Ladung setzen (Host direkt, Clients aus dem Zustandspaket). Beim
