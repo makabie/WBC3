@@ -50,7 +50,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 
 1. Namen eingeben → **Spiel hosten**.
 2. In der Lobby steht die eigene IP-Adresse (z. B. `192.168.178.20`).
-3. Unter dem Spielmodus stehen seine **Optionen** (bei der Eisscholle: welche Scholle). Nur der Host kann sie ändern, alle anderen sehen sie ausgegraut.
+3. Unter dem Spielmodus stehen seine **Optionen** (bei der Eisscholle: welche Scholle und ob Zufallsevents kommen). Nur der Host kann sie ändern, alle anderen sehen sie ausgegraut.
 4. Sobald alle da sind → **Match starten!** (ab 2 Spielern). Der Host schickt dabei die fertigen Einstellungen an alle.
 
 **Alle anderen treten bei:**
@@ -147,6 +147,14 @@ Wer als **letztes Walross noch auf der Scholle** ist, gewinnt die Runde. Wer zue
 3. **Ab Sekunde 90: Sudden Death.** Nur noch der Kern bleibt, und das Eis wird noch glatter.
 4. **Ende:** Kurze Zeitlupe des letzten Platschers, dann der Punktestand.
 
+**Zufallsevents** (Häkchen „Zufallsevents“ in der Lobby): Etwa alle 20 Sekunden (16–24 s nach dem Beginn des vorigen) passiert etwas – immer mit Vorwarnung und groß angesagt, nie zwei zugleich und nicht zweimal dasselbe hintereinander:
+
+- **Orca-Angriff:** Eine Rückenflosse kommt 2,5 Sekunden lang auf den Rand zu (rot markiert, wo er zubeißt), dann springt der Orca und beißt ein rundes Stück Eis weg. Der Kern bleibt heil, im Sudden Death kommt kein Orca mehr. Auf Treibeis beißt er nur die Außenränder an.
+- **Schneesturm:** Nach 1,5 Sekunden Einblenden schiebt 8 Sekunden lang Wind alle Walrosse in eine Richtung. Man sieht nur noch die Umgebung des eigenen Walrosses. **Ankern** hält dagegen. Geister-Möwen sehen fast alles.
+- **Robbenparade:** Fünf Robben watscheln hintereinander quer durch die Mitte (im Wasser schwimmen sie). Wer im Weg steht, wird weggeschubst – der Punkt für einen Rausschubser bleibt aber bei dem, der dich vorher berührt hat.
+
+Einzelne Events schaltet man in `config/spielmodi.cfg` ab (`event_orca`, `event_schneesturm`, `event_robben`), den Takt mit `event_intervall` und `event_streuung`.
+
 **Geister-Möwen:** Wer rausfliegt, ist nicht raus – er fliegt als Möwe weiter (**WASD**) und kann alle 10 Sekunden mit der **Leertaste** einen Fisch fallen lassen. Wer drauftritt, rutscht aus.
 
 **Der Ansager** ruft die großen Momente aus – auf allen PCs gesprochen und oben im Bild: **Doppel-Platsch!** (zwei Walrosse fallen binnen einer Sekunde), **Schollenbruch!** (erster Riss der Runde), **Urschrei!** (Battle Cry der höchsten Stufe), **Letztes Walross!** (Runde endet mit einem Überlebenden) und **Sudden Death!**. Damit er nicht nervt, spricht er nur einen Ruf zur Zeit; was zu lange warten müsste, entfällt.
@@ -177,7 +185,7 @@ start "" %GODOT% --path . -- --profil=kalle --name=Kalle --join=127.0.0.1
 | `--profil=horst` | eigene Einstellungen und Extras unter `profile/horst/` (nur a–z, 0–9, `_`, `-`) – so hat jede Instanz ihren eigenen Skin |
 | `--extras-test` | füllt alle Extras mit Maximalgröße (ohne zu speichern) und meldet, wann alle fremden Extras da sind |
 | `--bot` | ein Bot steuert das eigene Walross |
-| `--mode-set=siege_fuer_match:2,schrumpfen_ab:5.0,scholle:donut` | Modus-Einstellungen überschreiben (kürzere Testrunden). Wirkt nur beim Host – er schickt die Einstellungen an alle |
+| `--mode-set=siege_fuer_match:2,schrumpfen_ab:5.0,scholle:donut,event_intervall:6.0` | Modus-Einstellungen überschreiben (kürzere Testrunden). Wirkt nur beim Host – er schickt die Einstellungen an alle |
 | `--quit=60` | nach 60 Sekunden beenden (auch mitten im Match) |
 | `--screenshot=bild.png --screenshot-delay=5` | Bildschirmfoto speichern |
 | `--intro` | Intro trotzdem zeigen (z. B. mit `--screenshot=intro.png --screenshot-delay=38` für das Titelbild) |
@@ -203,6 +211,8 @@ rem Lobby-Optionen: Standardwerte, ungültige Werte, fertige Match-Einstellungen
 %GODOT% --headless --path . -s res://tests/test_lobby_optionen.gd
 rem Schollen: Klassisch wie bisher, Donut-Loch, Treibeis-Drift und Sprung, Startplätze für 2–12 Spieler
 %GODOT% --headless --path . -s res://tests/test_schollen.gd
+rem Zufallsevents: Schalter, Takt 16–24 s, Orca/Schneesturm/Robben auf allen Schollen, Kern bleibt, Wind weg nach Reset
+%GODOT% --headless --path . -s res://tests/test_ereignisse.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
@@ -268,7 +278,7 @@ sudo ufw allow 24680:24681/udp
 
 **Spielregeln** (Rundenzahl, Zeiten, Schollengröße …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
-**Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
+**Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
 **Walross-Physik** (Tempo, Rutschigkeit, Sprint-Stärke …): `core/walrus/walrus.tscn` im Editor öffnen, den Knoten *Walrus* anklicken – rechts im Inspektor stehen alle Werte mit Erklärung.
 
@@ -313,6 +323,7 @@ core/                 Gemeinsamer Kern (für alle Spielmodi)
   effects/            Effekte (Druckwellen-Ringe)
 modes/
   eisscholle/         Spielmodus „Eisscholle“
+    events/           Zufallsevents (Ablaufsteuerung, Orca, Schneesturm, Robbenparade)
 ui/                   Intro (Startszene), Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“,
                       Siegerehrung (award_ceremony), Spieler-Porträt (player_portrait.gd)
 assets/titelbild.png  Titelbild (Intro, Hauptmenü, Programmsymbol)

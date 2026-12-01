@@ -77,6 +77,10 @@ var friction_factor := 1.0
 ## Schollen). Setzt der Modus auf dem Host; Standard: ruhendes Eis.
 ## Die Reibung wirkt relativ zum Eis – so wird das Walross mitgenommen.
 var ice_velocity := Vector2.ZERO
+## Wind (Zieltempo in px/s, z. B. ein Schneesturm). Setzt der Modus auf dem
+## Host. Die Kraft hängt an der normalen Eis-Reibung: Ankern hält dagegen,
+## glatteres Eis (Sudden Death) macht den Wind nicht stärker.
+var wind := Vector2.ZERO
 
 ## Wer hat uns zuletzt berührt? (Für Punkte „Rausschubser“.)
 var last_touched_by := 0
@@ -174,6 +178,7 @@ func _physics_process(delta: float) -> void:
 	_update_body_properties()
 	# Reibung relativ zum Eis: Die Dämpfung bremst zur Eis-Geschwindigkeit hin
 	apply_central_force(ice_velocity * linear_damp * mass)
+	apply_central_force(wind * ice_damp * friction_factor * mass)
 
 	# Höchstgeschwindigkeit sanft begrenzen (Sprint und Stöße dürfen schneller sein)
 	var speed := linear_velocity.length()
