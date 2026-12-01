@@ -1,0 +1,30 @@
+[
+  {
+    "key": "stage-1",
+    "title": "Arena 1/4: Spielbare Battle-Cry-Arena mit Fisch-Kanone",
+    "body": "Neuer Modus `arena` mit Karte, Lebenspunkten, Runden, Frostring, Fisch-Kanone und Bots. Der Kern bekommt modusneutral Zielen und Feuern per Maus sowie Haken für HUD und Statistik; die Eisscholle verhält sich wie bisher. Dazu das Test-Argument `--modus=`.\n\nAbnahme: Die Arena ist in der Lobby wählbar und mit 2–12 Spielern spielbar, jede Runde endet. `tests/test_arena.gd` und alle vorhandenen Headless-Tests sind grün, ein Lauf mit Host und zwei Clients zeigt gleiche `[Arena]`-Logs.",
+    "plan_anchor": "stage-1",
+    "blocked_by": []
+  },
+  {
+    "key": "stage-2",
+    "title": "Arena 2/4: Brüll-Super mit Aufladen und Verwundbarkeit",
+    "body": "Taste E halten oder ins Mikrofon brüllen lädt einen Super auf; Dauer mal Lautstärke bestimmt das Tempo. Wer lädt, steht still, kann nicht schießen und nimmt 1,5-fachen Schaden; beim Loslassen kommt eine Schallwelle in drei Stufen.\n\nAbnahme: Lauter lädt messbar schneller, die Ladung ist bei allen sichtbar, und in der Eisscholle funktioniert der Battle Cry danach wie bisher. Die erweiterten `test_arena.gd` und `test_mikrofon.gd` sind grün.",
+    "plan_anchor": "stage-2",
+    "blocked_by": ["stage-1"]
+  },
+  {
+    "key": "stage-3",
+    "title": "Arena 3/4: Robben-Granate und Eiszapfen-Falle",
+    "body": "Robben-Granaten (rechte Maustaste) fliegen im Bogen und explodieren, Eiszapfen-Fallen (Q) bringen Gegner zum Ausrutschen und kosten Leben. Die Schallwelle des Supers löscht gegnerische Granaten und Fallen.\n\nAbnahme: Beide Waffen wirken wie im Plan beschrieben, verschwinden am Rundenende und sind bei allen gleich zu sehen. Die erweiterte `test_arena.gd` ist grün, der Lauf mit Host und zwei Clients stimmt überein.",
+    "plan_anchor": "stage-3",
+    "blocked_by": ["stage-2"]
+  },
+  {
+    "key": "stage-4",
+    "title": "Arena 4/4: Power-ups Netzteil, scharfe Pizza und Schischa",
+    "body": "Der Host legt Power-ups in der Arena aus: explodierendes PC-Netzteil (großer Wurf mit Kurzschluss), scharfe Pizza (Feuerspucken und Tempo) und Schischa (Rauchwolke, die verbirgt und den Finder heilt). Ein Lobby-Häkchen schaltet alle, die Config jeden Typ einzeln.\n\nAbnahme: Alle drei wirken wie im Plan beschrieben, laufen ab und lassen sich abschalten. `test_arena.gd` und `test_lobby_optionen.gd` sind grün, die Logs von Host und zwei Clients stimmen überein.",
+    "plan_anchor": "stage-4",
+    "blocked_by": ["stage-3"]
+  }
+]
