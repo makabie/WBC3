@@ -15,8 +15,8 @@ func _initialize() -> void:
 	# --- Deklaration ---
 	var options: Array = registry.get_lobby_options("eisscholle")
 	_check(options.size() >= 1 and options[0]["key"] == "scholle", "Eisscholle deklariert die Option „scholle“")
-	_check(options.size() >= 1 and options[0]["werte"].keys() == ["klassisch", "donut", "zufall"],
-		"Scholle: Klassisch, Donut, Zufall")
+	_check(options.size() >= 1 and options[0]["werte"].keys() == ["klassisch", "donut", "treibeis", "zufall"],
+		"Scholle: Klassisch, Donut, Treibeis, Zufall")
 	_check(registry.get_lobby_options("gibt_es_nicht").is_empty(), "Unbekannter Modus hat keine Optionen")
 
 	# --- Standardwerte ---
@@ -26,6 +26,7 @@ func _initialize() -> void:
 	# --- Prüfung ---
 	_check(registry.is_valid_option("eisscholle", "scholle", "donut"), "Donut ist erlaubt")
 	_check(registry.is_valid_option("eisscholle", "scholle", "zufall"), "Zufall ist erlaubt")
+	_check(registry.is_valid_option("eisscholle", "scholle", "treibeis"), "Treibeis ist erlaubt")
 	_check(not registry.is_valid_option("eisscholle", "scholle", "lava"), "Unbekannter Wert wird abgelehnt")
 	_check(not registry.is_valid_option("eisscholle", "scholle", true), "Falscher Typ wird abgelehnt")
 	_check(not registry.is_valid_option("eisscholle", "siege_fuer_match", 1), "Keine Option → abgelehnt")

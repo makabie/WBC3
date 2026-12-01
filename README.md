@@ -139,6 +139,7 @@ Wer als **letztes Walross noch auf der Scholle** ist, gewinnt die Runde. Wer zue
 
 - **Die Klassische:** runde Scholle, in der Mitte der Kern.
 - **Der Donut:** ein Ring mit einem Loch voller Wasser in der Mitte – wer quer rüber will, geht baden. Der Kern ist hier der innere Ring ums Loch.
+- **Treibeis:** sieben kleine Inseln, die langsam auseinandertreiben und alle Walrosse und Fische mitnehmen. Über den Spalt kommt man nur mit einem **Sprint** – wer sprintet, springt. Statt Randstücken versinkt ab Sekunde 30 alle 10 Sekunden eine ganze Außeninsel (4 Sekunden Vorwarnung, genug für einen Absprung); in der Mitte bleibt die Kern-Insel.
 - **Zufall:** Jede Runde wird neu ausgelost.
 
 1. **Start:** Alle stehen im Kreis auf der Scholle, 3-Sekunden-Countdown. Je mehr Spieler, desto größer die Scholle.
@@ -200,7 +201,7 @@ rem Intro: Hauptszene, Dauer, Bilder und Texte, Titelbild, Überspringen (nicht 
 %GODOT% --headless --path . -s res://tests/test_intro.gd
 rem Lobby-Optionen: Standardwerte, ungültige Werte, fertige Match-Einstellungen
 %GODOT% --headless --path . -s res://tests/test_lobby_optionen.gd
-rem Schollen: Klassisch wie bisher, Donut-Loch, Startplätze für 2–12 Spieler
+rem Schollen: Klassisch wie bisher, Donut-Loch, Treibeis-Drift und Sprung, Startplätze für 2–12 Spieler
 %GODOT% --headless --path . -s res://tests/test_schollen.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
