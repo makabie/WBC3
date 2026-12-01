@@ -179,6 +179,32 @@ func edge_point(angle: float) -> Dictionary:
 	return {}
 
 
+## Festes Eis: Kern oder ein heiles (nicht rissiges) Segment, nicht weggebissen.
+func is_solid_ice(pos: Vector2) -> bool:
+	if is_core(pos):
+		return true
+	if not is_on_ice(pos):
+		return false
+	var index := segment_at(pos)
+	return index >= 0 and segments[index]["state"] == 0
+
+
+## Zufälliger Punkt auf festem Eis, mindestens margin px vom Rand entfernt
+## (ein Versuch): { "pos", "island", "local" } – {} = Versuch fehlgeschlagen.
+## local ist die Lage relativ zum Inselmittelpunkt (treibt mit der Insel).
+func random_ice_point(margin: float, rng: RandomNumberGenerator) -> Dictionary:
+	var pos := Vector2.from_angle(rng.randf() * TAU) * extent() * sqrt(rng.randf())
+	if not is_solid_ice(pos):
+		return {}
+	for i in 8:
+		if not is_solid_ice(pos + Vector2.from_angle(TAU * i / 8.0) * margin):
+			return {}
+	var island := island_at(pos)
+	if island < 0:
+		return {}
+	return {"pos": pos, "island": island, "local": pos - islands[island]["center"]}
+
+
 ## Orca-Biss: Kreis um local (relativ zum Inselmittelpunkt) wird Wasser.
 ## Der Kern bleibt Eis (is_on_ice prüft ihn zuerst).
 func add_bite(island: int, local: Vector2, radius: float) -> void:

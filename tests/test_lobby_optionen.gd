@@ -19,10 +19,12 @@ func _initialize() -> void:
 		"Scholle: Klassisch, Donut, Treibeis, Zufall")
 	_check(options.size() >= 2 and options[1]["key"] == "zufallsevents" and not options[1].has("werte"),
 		"Eisscholle deklariert das Häkchen „zufallsevents“")
+	_check(options.size() >= 3 and options[2]["key"] == "powerups" and not options[2].has("werte"),
+		"Eisscholle deklariert das Häkchen „powerups“")
 	_check(registry.get_lobby_options("gibt_es_nicht").is_empty(), "Unbekannter Modus hat keine Optionen")
 
 	# --- Standardwerte ---
-	_check(registry.default_options("eisscholle") == {"scholle": "klassisch", "zufallsevents": true},
+	_check(registry.default_options("eisscholle") == {"scholle": "klassisch", "zufallsevents": true, "powerups": true},
 		"Standard ist der Wert aus dem Abschnitt (%s)" % registry.default_options("eisscholle"))
 
 	# --- Prüfung ---

@@ -100,3 +100,5 @@ save("orca", mix(tone(lambda t: 220 + 180 * math.sin(t * 6), 1.0, math.sin, 0.05
 save("sturm", noise(1.6, 0.5, 0.8, 0.08))       # Windböe
 save("robbe", sum((tone(lambda t, f=f: f * (1 - t), 0.16, saw, 0.005, 0.06) + [0.0] * 1500
                    for f in (520, 460, 560)), []))  # „Ork! Ork! Ork!“
+# Power-ups
+save("powerup", sum((tone(lambda t, f=f: f, 0.09, math.sin, 0.003, 0.05) for f in (660, 880, 1175, 1568)), []))  # „Pling-pling!“

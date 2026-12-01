@@ -17,6 +17,8 @@ extends GameMode
 ## Ausgeschiedene fliegen als Geister-Möwe herum und werfen Fische.
 ## Zufallsevents (Orca, Schneesturm, Robbenparade) steuert der Knoten
 ## „Ereignisse“ (events/event_director.gd); Lobby-Häkchen „zufallsevents“.
+## Power-up-Fische (Hering, Blubber-Schicht, Spikes, Megafon) legt der Knoten
+## „PowerUps“ (power_ups.gd) aus; Lobby-Häkchen „powerups“.
 ##
 ## Punkte: Rundensieg + je ein Punkt für jedes Walross, das man zuletzt
 ## berührt hat, bevor es ins Wasser fiel.
@@ -65,6 +67,7 @@ var _clock_stopped := false
 @onready var floe: IceFloe = $Scholle
 @onready var camera: Camera2D = $Kamera
 @onready var events: EventDirector = $Ereignisse
+@onready var power_ups: PowerUps = $PowerUps
 
 
 func setup_mode() -> void:
@@ -151,6 +154,7 @@ func _halt_clock() -> void:
 	for w in herd.walruses.values():
 		w.ice_velocity = Vector2.ZERO
 		w.wind = Vector2.ZERO
+		w.clear_powerups()
 
 
 func end_round() -> void:
@@ -178,6 +182,10 @@ func get_status_text() -> String:
 		var fish_ready: bool = gulls[Network.my_id()]["cooldown"] <= 0.0
 		text += "\nDu bist eine Geister-Möwe! WASD fliegen, Leertaste = Fisch %s" \
 			% ("bereit" if fish_ready else "lädt …")
+	var bonus := power_ups.own_status_text()
+	if bonus != "":
+		text += "
+" + bonus
 	return text
 
 
@@ -193,6 +201,7 @@ func _physics_process(delta: float) -> void:
 		floe.set_time(elapsed)
 		_age_fish(delta)
 		_place_fish()
+		power_ups.advance(delta)
 		return
 	if not _running:
 		return
@@ -204,6 +213,7 @@ func _physics_process(delta: float) -> void:
 	_update_gulls(delta)
 	_update_fish(delta)
 	events.tick(delta)
+	power_ups.tick(delta)
 	_check_falls()
 	_send_state(delta)
 
@@ -387,8 +397,11 @@ func _reset_round(new_floe_id: String) -> void:
 		for w in herd.walruses.values():
 			w.ice_velocity = Vector2.ZERO
 			w.wind = Vector2.ZERO
+			w.clear_powerups()
 	if events:
 		events.reset()
+	if power_ups:
+		power_ups.reset()
 	Engine.time_scale = 1.0
 	_build_floe()
 	_fit_camera()

@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://modes/eisscholle/eisscholle.gd" id="1"]
 [ext_resource type="Script" path="res://modes/eisscholle/ice_floe.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://modes/eisscholle/fish_layer.gd" id="4"]
 [ext_resource type="Script" path="res://modes/eisscholle/gull_layer.gd" id="5"]
 [ext_resource type="Script" path="res://modes/eisscholle/events/event_director.gd" id="6"]
+[ext_resource type="Script" path="res://modes/eisscholle/power_ups.gd" id="7"]
 
 [node name="Eisscholle" type="Node2D"]
 script = ExtResource("1")
@@ -15,6 +16,9 @@ script = ExtResource("2")
 
 [node name="Fische" type="Node2D" parent="."]
 script = ExtResource("4")
+
+[node name="PowerUps" type="Node2D" parent="."]
+script = ExtResource("7")
 
 [node name="Ereignisse" type="Node2D" parent="."]
 script = ExtResource("6")
