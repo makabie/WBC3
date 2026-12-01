@@ -2,6 +2,9 @@ extends GameMode
 ## Spielmodus „Eisscholle“.
 ##
 ## Wer als letztes Walross noch auf der Scholle ist, gewinnt die Runde.
+## Welche Scholle gespielt wird (klassisch, Donut oder jede Runde per Zufall),
+## stellt der Host in der Lobby ein (Einstellung „scholle“).
+##
 ##   0 s   Walrosse stehen im Kreis am Rand, Countdown, los
 ##  30 s   Die Scholle bricht stückweise vom Rand ab (Risse vorher sichtbar)
 ##  90 s   Sudden Death: nur noch der Kern, das Eis wird rutschiger
@@ -32,6 +35,8 @@ var gulls: Dictionary = {}
 var fish: Dictionary = {}
 ## Sekunden seit Rundenbeginn
 var elapsed := 0.0
+## ID der Scholle dieser Runde (siehe FloeLayouts)
+var floe_id := "klassisch"
 
 var _running := false
 var _finishing := false
@@ -54,25 +59,31 @@ var _break_called := false
 
 func setup_mode() -> void:
 	herd = $Herde
-	herd.bot_safe_radius = _floe_radius() * 0.55
+	herd.bot_home = floe.bot_home
+	# Bis der Host die erste Runde vorbereitet: die eingestellte Scholle,
+	# bei „Zufall“ erst einmal die klassische.
+	var wanted := str(get_setting("scholle", "klassisch"))
+	floe_id = "klassisch" if wanted == FloeLayouts.RANDOM_ID else wanted
 	_build_floe()
 	get_viewport().size_changed.connect(_fit_camera)
 	_fit_camera()
 
 
+## Radius der klassischen Scholle (Grundmaß für alle Layouts).
 func _floe_radius() -> float:
 	return float(get_setting("radius_basis", 260.0)) \
 		+ float(get_setting("radius_pro_spieler", 28.0)) * player_ids.size()
 
 
 func _build_floe() -> void:
-	floe.build(_floe_radius(), get_setting("radius_kern", 150.0))
+	floe.build(FloeLayouts.create(floe_id, _floe_radius(), float(get_setting("radius_kern", 150.0))))
+	floe_id = floe.layout_id
 
 
 ## Kamera so zoomen, dass die ganze Scholle zu sehen ist.
 func _fit_camera() -> void:
 	var view := get_viewport_rect().size
-	var needed := 2.0 * (_floe_radius() + 90.0)
+	var needed := 2.0 * (floe.extent() + 90.0)
 	var z := minf(view.x, view.y) / needed
 	camera.zoom = Vector2(z, z)
 
@@ -89,16 +100,18 @@ func prepare_round(_round_number: int) -> void:
 	_last_fall_time = -1.0
 	_break_called = false
 	elapsed = 0.0
-	_reset_round.rpc()
-	# Walrosse gleichmäßig im Kreis am Rand aufstellen
+	# Scholle bestimmen („Zufall“ lost jede Runde neu aus) – alle bauen sie neu
+	var wanted := str(get_setting("scholle", "klassisch"))
+	_reset_round.rpc(FloeLayouts.pick_random() if wanted == FloeLayouts.RANDOM_ID else wanted)
+	# Walrosse gleichmäßig auf die Startplätze der Scholle stellen
 	var ids: Array[int] = []
 	for id in player_ids:
 		if Network.players.has(id):
 			ids.append(id)
 	var starts := {}
-	var spawn_radius := _floe_radius() * 0.75
+	var points := floe.spawn_points(ids.size())
 	for i in ids.size():
-		starts[ids[i]] = Vector2.from_angle(TAU * i / ids.size() - PI / 2) * spawn_radius
+		starts[ids[i]] = points[i]
 	herd.spawn_walruses(starts, Vector2.ZERO)
 	herd.set_controls_enabled(false)
 	herd.set_friction_factor(1.0)
@@ -112,7 +125,7 @@ func begin_round() -> void:
 
 func end_round() -> void:
 	_running = false
-	_reset_round.rpc()
+	_reset_round.rpc("")
 
 
 func on_player_left(peer_id: int) -> void:
@@ -126,7 +139,7 @@ func on_player_left(peer_id: int) -> void:
 
 func get_status_text() -> String:
 	var t := int(elapsed)
-	var text := "%d:%02d" % [t / 60, t % 60]
+	var text := "%s  ·  %d:%02d" % [FloeLayouts.display_name(floe_id), t / 60, t % 60]
 	if _sudden_death:
 		text += "  ·  SUDDEN DEATH!"
 	elif elapsed >= float(get_setting("schrumpfen_ab", 30.0)):
@@ -249,7 +262,7 @@ func _check_round_over() -> void:
 # ---------------------------------------------------------------------------
 
 func _update_gulls(delta: float) -> void:
-	var limit := _floe_radius() + GULL_MARGIN
+	var limit := floe.extent() + GULL_MARGIN
 	for id in gulls:
 		var gull: Dictionary = gulls[id]
 		var input := InputSync.get_input(id)
@@ -299,8 +312,12 @@ func _send_state(delta: float) -> void:
 # RPCs
 # ---------------------------------------------------------------------------
 
+## Host → alle: Runde zurücksetzen. new_floe_id = Scholle der nächsten Runde
+## („“ = die bisherige behalten, z. B. am Rundenende).
 @rpc("authority", "reliable", "call_local")
-func _reset_round() -> void:
+func _reset_round(new_floe_id: String) -> void:
+	if new_floe_id != "":
+		floe_id = new_floe_id
 	elapsed = 0.0
 	_running = false
 	_sudden_death = false
@@ -308,6 +325,9 @@ func _reset_round() -> void:
 	fish.clear()
 	Engine.time_scale = 1.0
 	_build_floe()
+	_fit_camera()
+	if new_floe_id != "":
+		print("[Eisscholle] Scholle: %s" % floe_id)
 	$Moewen.queue_redraw()
 	$Fische.queue_redraw()
 

@@ -1,0 +1,73 @@
+extends SceneTree
+## Automatischer Test der Lobby-Optionen (Deklaration in config/spielmodi.cfg,
+## Prüfung, fertige Match-Einstellungen).
+## Start: Godot_console.exe --headless --path . -s res://tests/test_lobby_optionen.gd
+
+var _fails := 0
+
+
+func _initialize() -> void:
+	# Autoloads sind hier noch nicht garantiert fertig → einen Frame warten
+	await process_frame
+	var registry: Node = root.get_node("ModeRegistry")
+	var network: Node = root.get_node("Network")
+
+	# --- Deklaration ---
+	var options: Array = registry.get_lobby_options("eisscholle")
+	_check(options.size() >= 1 and options[0]["key"] == "scholle", "Eisscholle deklariert die Option „scholle“")
+	_check(options.size() >= 1 and options[0]["werte"].keys() == ["klassisch", "donut", "zufall"],
+		"Scholle: Klassisch, Donut, Zufall")
+	_check(registry.get_lobby_options("gibt_es_nicht").is_empty(), "Unbekannter Modus hat keine Optionen")
+
+	# --- Standardwerte ---
+	_check(registry.default_options("eisscholle") == {"scholle": "klassisch"},
+		"Standard ist der Wert aus dem Abschnitt (%s)" % registry.default_options("eisscholle"))
+
+	# --- Prüfung ---
+	_check(registry.is_valid_option("eisscholle", "scholle", "donut"), "Donut ist erlaubt")
+	_check(registry.is_valid_option("eisscholle", "scholle", "zufall"), "Zufall ist erlaubt")
+	_check(not registry.is_valid_option("eisscholle", "scholle", "lava"), "Unbekannter Wert wird abgelehnt")
+	_check(not registry.is_valid_option("eisscholle", "scholle", true), "Falscher Typ wird abgelehnt")
+	_check(not registry.is_valid_option("eisscholle", "siege_fuer_match", 1), "Keine Option → abgelehnt")
+	_check(not registry.is_valid_option("eisscholle", "quatsch", "donut"), "Unbekannter Schlüssel wird abgelehnt")
+
+	# --- Effektive Einstellungen ---
+	var plain: Dictionary = registry.effective_settings("eisscholle", {}, "")
+	_check(not plain.has("lobby_optionen"), "Optionsliste steckt nicht in den Einstellungen")
+	_check(plain.get("scholle") == "klassisch" and plain.get("siege_fuer_match") == 5,
+		"Ohne Optionen gelten die Config-Werte")
+	var donut: Dictionary = registry.effective_settings("eisscholle", {"scholle": "donut"}, "")
+	_check(donut.get("scholle") == "donut", "Lobby-Option landet in den Einstellungen")
+	var bad: Dictionary = registry.effective_settings("eisscholle",
+		{"scholle": "lava", "siege_fuer_match": 1}, "")
+	_check(bad.get("scholle") == "klassisch" and bad.get("siege_fuer_match") == 5,
+		"Ungültige Optionen werden ignoriert")
+
+	# --- Test-Überschreibungen (--mode-set) ---
+	var over: Dictionary = registry.effective_settings("eisscholle", {"scholle": "klassisch"},
+		"scholle:donut,siege_fuer_match:2,schrumpfen_ab:5.0")
+	_check(over.get("scholle") == "donut" and over.get("scholle") is String, "Text-Override bleibt Text")
+	_check(over.get("siege_fuer_match") == 2 and over.get("siege_fuer_match") is int, "Zahl-Override wird Zahl")
+	_check(over.get("schrumpfen_ab") is float and is_equal_approx(over.get("schrumpfen_ab"), 5.0),
+		"Kommazahl-Override wird Kommazahl")
+
+	# --- Einstellungen kommen vom Host ---
+	network._start_game("eisscholle", donut)
+	_check(network.match_settings == donut and network.lobby_mode_id == "eisscholle",
+		"Startsignal übernimmt die Einstellungen des Hosts")
+	network.in_game = false
+	network.match_settings = {}
+
+	# --- Ohne Host-Rolle lässt sich nichts verstellen ---
+	network.lobby_options = {"scholle": "klassisch"}
+	_check(not network.set_lobby_option("scholle", "donut") and network.lobby_options["scholle"] == "klassisch",
+		"Nur der Host darf Optionen setzen")
+
+	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
+	quit(1 if _fails > 0 else 0)
+
+
+func _check(condition: bool, text: String) -> void:
+	print(("  ✓ " if condition else "  ✗ ") + text)
+	if not condition:
+		_fails += 1

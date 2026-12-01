@@ -25,6 +25,10 @@ var _autostart_delay := 0.0
 ## (nicht nochmal, wenn man nach einem Match zurückkommt).
 static var _dev_args_done := false
 var _walrus_page: WalrusPage
+## Für welchen Modus die Felder in %ModusOptionen gebaut sind.
+var _options_mode_id := ""
+## Options-Schlüssel → Eingabefeld (OptionButton oder CheckBox)
+var _option_fields: Dictionary = {}
 
 
 func _ready() -> void:
@@ -249,6 +253,7 @@ func _update_lobby() -> void:
 		if %ModusAuswahl.get_item_metadata(i) == Network.lobby_mode_id:
 			%ModusAuswahl.select(i)
 	%ModusBeschreibung.text = ModeRegistry.get_mode_description(Network.lobby_mode_id)
+	_update_mode_options()
 
 	var enough := Network.players.size() >= MIN_PLAYERS
 	%StartKnopf.visible = Network.is_host()
@@ -273,6 +278,57 @@ func _autostart() -> void:
 		if not Network.is_host() or Network.in_game:
 			return
 	_on_start_pressed()
+
+
+## Lobby-Optionen des Modus anzeigen. Die Felder werden nur bei einem
+## Moduswechsel neu gebaut, sonst nur die Werte aktualisiert. Nur der Host
+## darf ändern.
+func _update_mode_options() -> void:
+	var mode_id := Network.lobby_mode_id
+	if mode_id != _options_mode_id:
+		_build_mode_options(mode_id)
+	var values := ModeRegistry.default_options(mode_id)
+	values.merge(Network.lobby_options, true)
+	for key in _option_fields:
+		var field: Control = _option_fields[key]
+		if field is OptionButton:
+			for i in field.item_count:
+				if field.get_item_metadata(i) == values.get(key):
+					field.select(i)
+			field.disabled = not Network.is_host()
+		elif field is CheckBox:
+			field.set_pressed_no_signal(values.get(key) == true)
+			field.disabled = not Network.is_host()
+
+
+func _build_mode_options(mode_id: String) -> void:
+	_options_mode_id = mode_id
+	_option_fields.clear()
+	for child in %ModusOptionen.get_children():
+		child.queue_free()
+	for option in ModeRegistry.get_lobby_options(mode_id):
+		var key: String = option["key"]
+		var title := str(option.get("name", key))
+		if option.has("werte"):
+			var row := HBoxContainer.new()
+			var label := Label.new()
+			label.text = title + ":"
+			row.add_child(label)
+			var choice := OptionButton.new()
+			for value in option["werte"]:
+				choice.add_item(str(option["werte"][value]))
+				choice.set_item_metadata(choice.item_count - 1, value)
+			choice.item_selected.connect(func(i): Network.set_lobby_option(key, choice.get_item_metadata(i)))
+			row.add_child(choice)
+			%ModusOptionen.add_child(row)
+			_option_fields[key] = choice
+		else:
+			var check := CheckBox.new()
+			check.text = title
+			check.toggled.connect(func(on): Network.set_lobby_option(key, on))
+			%ModusOptionen.add_child(check)
+			_option_fields[key] = check
+	%ModusOptionen.visible = not _option_fields.is_empty()
 
 
 func _on_mode_selected(index: int) -> void:
