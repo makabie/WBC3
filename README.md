@@ -50,7 +50,8 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 
 1. Namen eingeben → **Spiel hosten**.
 2. In der Lobby steht die eigene IP-Adresse (z. B. `192.168.178.20`).
-3. Sobald alle da sind → **Match starten!** (ab 2 Spielern).
+3. Unter dem Spielmodus stehen seine **Optionen** (bei der Eisscholle: welche Scholle). Nur der Host kann sie ändern, alle anderen sehen sie ausgegraut.
+4. Sobald alle da sind → **Match starten!** (ab 2 Spielern). Der Host schickt dabei die fertigen Einstellungen an alle.
 
 **Alle anderen treten bei:**
 
@@ -117,7 +118,13 @@ Gut zu wissen:
 
 Wer als **letztes Walross noch auf der Scholle** ist, gewinnt die Runde. Wer zuerst **5 Runden** gewinnt, gewinnt das Match.
 
-1. **Start:** Alle stehen im Kreis am Rand, 3-Sekunden-Countdown. Je mehr Spieler, desto größer die Scholle.
+**Schollen** (in der Lobby wählbar):
+
+- **Die Klassische:** runde Scholle, in der Mitte der Kern.
+- **Der Donut:** ein Ring mit einem Loch voller Wasser in der Mitte – wer quer rüber will, geht baden. Der Kern ist hier der innere Ring ums Loch.
+- **Zufall:** Jede Runde wird neu ausgelost.
+
+1. **Start:** Alle stehen im Kreis auf der Scholle, 3-Sekunden-Countdown. Je mehr Spieler, desto größer die Scholle.
 2. **Ab Sekunde 30:** Die Scholle bricht stückweise vom Rand ab. Risse blinken 2 Sekunden vorher.
 3. **Ab Sekunde 90: Sudden Death.** Nur noch der Kern bleibt, und das Eis wird noch glatter.
 4. **Ende:** Kurze Zeitlupe des letzten Platschers, dann der Punktestand.
@@ -152,7 +159,7 @@ start "" %GODOT% --path . -- --profil=kalle --name=Kalle --join=127.0.0.1
 | `--profil=horst` | eigene Einstellungen und Extras unter `profile/horst/` (nur a–z, 0–9, `_`, `-`) – so hat jede Instanz ihren eigenen Skin |
 | `--extras-test` | füllt alle Extras mit Maximalgröße (ohne zu speichern) und meldet, wann alle fremden Extras da sind |
 | `--bot` | ein Bot steuert das eigene Walross |
-| `--mode-set=siege_fuer_match:2,schrumpfen_ab:5.0` | Modus-Einstellungen überschreiben (kürzere Testrunden) |
+| `--mode-set=siege_fuer_match:2,schrumpfen_ab:5.0,scholle:donut` | Modus-Einstellungen überschreiben (kürzere Testrunden). Wirkt nur beim Host – er schickt die Einstellungen an alle |
 | `--quit=60` | nach 60 Sekunden beenden (auch mitten im Match) |
 | `--screenshot=bild.png --screenshot-delay=5` | Bildschirmfoto speichern |
 
@@ -167,6 +174,10 @@ rem Ansager: Warteschlange, Sperrzeiten, alle Rufe im Modus Eisscholle
 %GODOT% --headless --path . -s res://tests/test_ansager.gd
 rem Extras: Skin, Stimme, Foto, Speichern, Verteilen, Farbwünsche
 %GODOT% --headless --path . -s res://tests/test_extras.gd
+rem Lobby-Optionen: Standardwerte, ungültige Werte, fertige Match-Einstellungen
+%GODOT% --headless --path . -s res://tests/test_lobby_optionen.gd
+rem Schollen: Klassisch wie bisher, Donut-Loch, Startplätze für 2–12 Spieler
+%GODOT% --headless --path . -s res://tests/test_schollen.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
@@ -230,7 +241,9 @@ sudo ufw allow 24680:24681/udp
 
 ## 10. Einstellungen anpassen
 
-**Spielregeln** (Rundenzahl, Zeiten, Schollengröße …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
+**Spielregeln** (Rundenzahl, Zeiten, Schollengröße …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
+
+**Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
 **Walross-Physik** (Tempo, Rutschigkeit, Sprint-Stärke …): `core/walrus/walrus.tscn` im Editor öffnen, den Knoten *Walrus* anklicken – rechts im Inspektor stehen alle Werte mit Erklärung.
 
@@ -300,6 +313,9 @@ Am Kern muss dafür **nichts** geändert werden:
    beschreibung="Kurze Beschreibung für die Lobby."
    szene="res://modes/arena/arena.tscn"
    siege_fuer_match=5
+   ; optional: Einstellungen, die der Host in der Lobby wählt
+   lobby_optionen=[{"key": "turbo", "name": "Turbo"}]
+   turbo=false
    ```
 
 4. Fertig – der Modus erscheint in der Lobby-Auswahl.
