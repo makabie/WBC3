@@ -95,6 +95,12 @@ var ice_velocity := Vector2.ZERO
 ## Host. Die Kraft hängt an der normalen Eis-Reibung: Ankern hält dagegen,
 ## glatteres Eis (Sudden Death) macht den Wind nicht stärker.
 var wind := Vector2.ZERO
+## Masse relativ zur Standardmasse (z. B. ein schwerer Eisbär). Setzt der
+## Modus auf dem Host; Standard: wie bisher.
+var mass_factor := 1.0
+## Eigene Zeichnung, func(ci: CanvasItem, w: Walrus) -> void. Ungesetzt
+## zeichnet WalrusPainter das Walross wie bisher. Setzt der Modus auf allen PCs.
+var painter: Callable
 ## Blick folgt dem Zielpunkt der Maus (input "aim") statt der Laufrichtung –
 ## auch im Stehen und beim Brüllen, nur nicht beim Ausrutschen. Der Sprint
 ## geht dann in Laufrichtung (ohne Eingabe in Blickrichtung). Setzt der
@@ -236,7 +242,7 @@ func _tick_timers(delta: float) -> void:
 
 ## Masse und Bremswirkung je nach Zustand.
 func _update_body_properties() -> void:
-	var m := BASE_MASS
+	var m := BASE_MASS * mass_factor
 	var damp := ice_damp * friction_factor
 	if sprint_time > 0.0:
 		m *= sprint_mass_factor

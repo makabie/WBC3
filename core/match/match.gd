@@ -59,6 +59,7 @@ func _ready() -> void:
 			scores[id] = {"punkte": 0, "siege": 0}
 		Stats.reset(ids)
 		mode.round_finished.connect(_on_round_finished)
+		mode.team_round_finished.connect(_finish_round)
 		mode.points_awarded.connect(_on_points_awarded)
 		mode.announcement.connect(func(text, duration): _show_message.rpc(text, duration, ""))
 		mode.callout.connect(func(key): _callout.rpc(key))
@@ -118,16 +119,28 @@ func _next_round() -> void:
 
 
 func _on_round_finished(winner_id: int) -> void:
+	var winners: Array[int] = []
+	var text := "Niemand überlebt. Das Eis gewinnt!"
+	if winner_id != 0 and scores.has(winner_id):
+		winners.append(winner_id)
+		text = "%s gewinnt die Runde!" % Extras.full_name(winner_id)
+	_finish_round(winners, text)
+
+
+## Host: Runde beenden. Jede bekannte ID in winner_ids bekommt einen
+## Rundensieg (leer = niemand), text erscheint bei allen.
+func _finish_round(winner_ids: Array[int], text: String) -> void:
 	if not _round_running:
 		return
 	_round_running = false
-	var text := "Niemand überlebt. Das Eis gewinnt!"
-	if winner_id != 0 and scores.has(winner_id):
-		scores[winner_id]["siege"] += 1
-		text = "%s gewinnt die Runde!" % Extras.full_name(winner_id)
+	var winners := 0
+	for id in winner_ids:
+		if scores.has(id):
+			scores[id]["siege"] += 1
+			winners += 1
 	_sync_scores.rpc(scores)
 	print("[Match] Runde %d: %s  Punkte: %s" % [round_number, text, scores])
-	_show_message.rpc(text, ROUND_RESULT_TIME, "rundensieg" if winner_id != 0 else "")
+	_show_message.rpc(text, ROUND_RESULT_TIME, "rundensieg" if winners > 0 else "")
 	await get_tree().create_timer(ROUND_RESULT_TIME).timeout
 	mode.end_round()
 	if match_over:

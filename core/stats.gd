@@ -14,6 +14,8 @@ extends Node
 ##   fische             – als Geister-Möwe abgeworfene Fische
 ##   abschuesse         – Gegner ausgeschaltet (Arena)
 ##   schaden            – an Gegnern verursachter Schaden (Arena)
+##   faenge             – Walrosse gefangen (Herde gegen Eisbär)
+##   eisfische          – Fische eingesammelt (Herde gegen Eisbär)
 
 signal changed
 
@@ -27,6 +29,8 @@ const DEFAULTS := {
 	"fische": 0,
 	"abschuesse": 0,
 	"schaden": 0,
+	"faenge": 0,
+	"eisfische": 0,
 }
 
 ## Peer-ID → { Wertname: Zahl }
