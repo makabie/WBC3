@@ -183,10 +183,11 @@ func set_lobby_option(key: String, value: Variant) -> bool:
 	return true
 
 
-## Gespeicherte Wunschfarbe (-1 = egal).
+## Gespeicherte Wunschfarbe (-1 = egal oder ungültig). Gilt auf diesem PC für
+## jede Lobby und jeden Modus; offline zeigt die Vorschau sie direkt an.
 func color_wish() -> int:
 	var wish: Variant = Settings.get_value(COLOR_WISH_SECTION, COLOR_WISH_KEY, -1)
-	return wish if wish is int else -1
+	return wish if wish is int and wish >= 0 and wish < PLAYER_COLORS.size() else -1
 
 
 ## Wunschfarbe speichern und (falls verbunden) beim Host anfragen. Ist die

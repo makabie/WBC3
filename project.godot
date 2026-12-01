@@ -32,6 +32,8 @@ InputSync="*res://core/input_sync.gd"
 Stats="*res://core/stats.gd"
 Mic="*res://core/microphone.gd"
 Extras="*res://core/extras/extras.gd"
+Announcer="*res://core/announcer.gd"
+Music="*res://core/music.gd"
 
 [display]
 

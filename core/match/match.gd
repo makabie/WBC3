@@ -59,6 +59,9 @@ func _ready() -> void:
 		mode.round_finished.connect(_on_round_finished)
 		mode.points_awarded.connect(_on_points_awarded)
 		mode.announcement.connect(func(text, duration): _show_message.rpc(text, duration, ""))
+		mode.callout.connect(func(key): _callout.rpc(key))
+		if mode.herd: # gilt so für jeden Modus mit Herde
+			mode.herd.battle_cry_performed.connect(_on_battle_cry_performed)
 		Network.player_left.connect(_on_player_left)
 		_ready_peers[1] = true
 		_wait_for_players()
@@ -67,6 +70,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	Announcer.stop()
 	InputSync.active = false
 	InputSync.clear()
 	Engine.time_scale = 1.0
@@ -130,6 +134,12 @@ func _on_round_finished(winner_id: int) -> void:
 		_end_match()
 	else:
 		_next_round()
+
+
+## Host: Urschrei (Battle Cry Stufe 3) → Ansager-Ruf bei allen.
+func _on_battle_cry_performed(_peer_id: int, level: int, _loudness: float) -> void:
+	if level >= 3:
+		_callout.rpc("urschrei")
 
 
 func _on_points_awarded(peer_id: int, points: int, reason: String) -> void:
@@ -205,6 +215,12 @@ func _show_message(text: String, duration: float, sound: String = "") -> void:
 	hud.show_message(text, duration)
 	if sound != "":
 		Sfx.play(sound, 0.0, 0.0)
+
+
+## Ansager-Ruf: übers Netz geht nur der Schlüssel, jeder PC spricht selbst.
+@rpc("authority", "reliable", "call_local")
+func _callout(key: String) -> void:
+	Announcer.say(key)
 
 
 @rpc("authority", "reliable", "call_local")

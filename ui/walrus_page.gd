@@ -2,7 +2,8 @@ class_name WalrusPage
 extends VBoxContainer
 ## Seite „Mein Walross“ (dritte Seite neben StartSeite und LobbySeite).
 ## Links die Reiter „Skin“, „Stimme“ und „Foto“, rechts die
-## Live-Vorschau. „Fertig“ führt zurück in die Lobby.
+## Live-Vorschau. Erreichbar aus dem Hauptmenü und aus der Lobby; „Fertig“
+## führt dorthin zurück, wo man herkam.
 
 ## „Fertig“ wurde gedrückt.
 signal done

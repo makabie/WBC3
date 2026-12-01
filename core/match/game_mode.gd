@@ -15,6 +15,16 @@ extends Node2D
 ##   Spielstand prüfen:  der Modus prüft selbst (z. B. in _physics_process)
 ##   Sieger melden:      round_finished.emit(sieger_id)
 ##   Punkte liefern:     points_awarded.emit(peer_id, punkte, grund)
+##   Ansager-Ruf:        callout.emit("doppel_platsch")
+##
+## Aussehen: Das Walross gehört dem Spieler, nicht dem Modus. Jeder gestaltet
+## es einmal unter „Mein Walross“ (Hauptmenü oder Lobby); es ist pro PC
+## gespeichert und gilt in jedem Modus.
+##   - Wer WalrusHerd benutzt, bekommt Skin, Farbe und Stimme automatisch.
+##   - Wer selbst zeichnet, nimmt WalrusPainter mit Extras.get_look(id) und
+##     Network.player_color(id), für Schreie Extras.play_voice(), für Namen
+##     Extras.full_name().
+##   - Modi speichern nie ein eigenes Aussehen.
 ##
 ## Wichtig: Die Szene wird auf ALLEN PCs geladen. Spiellogik läuft aber nur
 ## auf dem Host (die Funktionen mit „Host:“). Clients zeigen nur an, was der
@@ -26,6 +36,9 @@ signal round_finished(winner_id: int)
 signal points_awarded(peer_id: int, points: int, reason: String)
 ## Host: Großer Text in der Bildschirmmitte bei allen.
 signal announcement(text: String, duration: float)
+## Host: Ansager-Ruf (Schlüssel aus config/stimme.cfg) bei allen – gesprochen
+## und als Text. Unbekannte Schlüssel werden ignoriert.
+signal callout(key: String)
 
 ## Einstellungen aus config/spielmodi.cfg.
 var settings: Dictionary = {}

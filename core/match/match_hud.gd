@@ -4,6 +4,7 @@ extends CanvasLayer
 ## - oben links: Runde, Modus und Status des Modus (z. B. Zeit)
 ## - oben rechts: Punktetafel
 ## - Mitte: große Meldungen (Countdown, Rundensieger)
+## - oberes Drittel: Ansager-Rufe (gespeist von Announcer.line_started)
 ## - unten: eigene Fähigkeiten mit Abklingzeiten
 ## - Matchende: Endbildschirm mit Statistik
 ## - Esc: Match verlassen (zweimal drücken)
@@ -22,6 +23,8 @@ var _round_label: Label
 var _status_label: Label
 var _score_box: VBoxContainer
 var _message_label: Label
+var _callout_label: Label
+var _callout_tween: Tween
 var _ability_labels: Dictionary = {}
 var _charge_bar: ProgressBar
 var _mic_bar: ProgressBar
@@ -34,6 +37,7 @@ func setup(match_node: Node, mode_name: String) -> void:
 	_mode_name = mode_name
 	_build()
 	InputSync.key_cry_charge_changed.connect(func(c): _cry_charge = c)
+	Announcer.line_started.connect(show_callout)
 
 
 # ---------------------------------------------------------------------------
@@ -73,6 +77,25 @@ func show_message(text: String, duration: float) -> void:
 	_message_label.text = text
 	_message_label.modulate.a = 1.0
 	_message_time = duration
+
+
+## Ansager-Ruf kurz aufploppen lassen (oberes Drittel).
+func show_callout(text: String, duration: float) -> void:
+	_callout_label.text = text
+	_callout_label.pivot_offset = _callout_label.size / 2.0
+	if _callout_tween and _callout_tween.is_valid():
+		_callout_tween.kill()
+	_callout_label.modulate.a = 1.0
+	_callout_label.scale = Vector2(0.4, 0.4)
+	_callout_tween = create_tween()
+	_callout_tween.tween_property(_callout_label, "scale", Vector2.ONE, 0.25) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_callout_tween.tween_interval(maxf(duration, 0.6))
+	_callout_tween.tween_property(_callout_label, "modulate:a", 0.0, 0.35)
+
+
+func get_callout_text() -> String:
+	return _callout_label.text if _callout_label.modulate.a > 0.0 else ""
 
 
 func show_points_popup(peer_id: int, points: int, reason: String) -> void:
@@ -219,6 +242,19 @@ func _build() -> void:
 	_message_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_message_label.add_theme_constant_override("outline_size", 12)
 	root.add_child(_message_label)
+
+	# Oberes Drittel: Ansager-Ruf (Countdown und Rundensieger bleiben in der Mitte)
+	_callout_label = _make_label("", 52, Color(1, 0.82, 0.3))
+	_callout_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_callout_label.anchor_top = 0.22
+	_callout_label.anchor_bottom = 0.22
+	_callout_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_callout_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_callout_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_callout_label.add_theme_constant_override("outline_size", 12)
+	_callout_label.modulate.a = 0.0
+	_callout_label.resized.connect(func(): _callout_label.pivot_offset = _callout_label.size / 2.0)
+	root.add_child(_callout_label)
 
 	# Unten: Fähigkeiten
 	var bottom := VBoxContainer.new()

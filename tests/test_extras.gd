@@ -36,7 +36,8 @@ func _initialize() -> void:
 	_test_delete_and_hello(network)
 	_test_window(network)
 	_test_cleanup(network)
-	_test_colors(network)
+	_test_offline_then_join(network)
+	_test_colors(network, settings)
 	_test_voice_clip()
 	_test_voice_persistence()
 	_test_voice_transfer(network)
@@ -347,8 +348,54 @@ func _test_cleanup(network: Node) -> void:
 	_check(autoload.get_data(42, "skin").is_empty(), "Network.leave() leert fremde Extras")
 
 
-func _test_colors(network: Node) -> void:
+## Im Hauptmenü (offline) gestaltet, gleich danach gehostet oder beigetreten:
+## Die Änderung ist gespeichert und geht beim Beitreten trotzdem raus.
+func _test_offline_then_join(network: Node) -> void:
+	print("Offline gestaltet, dann Lobby")
+	network.players = {}
+	var bytes := _skin("zylinder", "der Frühe").to_bytes()
+
+	# Client: Hut im Hauptmenü gesetzt, 0,5 s Verzögerung, sofort beigetreten
+	var extras := _new_extras()
+	_check(extras.set_own("skin", bytes, extras.SEND_DELAY), "Offline: Skin wird mit Verzögerung gesetzt")
+	_check(extras._publish_at.has("skin"), "… und der Versand ist geplant")
+	extras.reset_session()
+	_check(not extras._publish_at.has("skin") and extras.get_own("skin") == bytes,
+		"Sitzungsbeginn verwirft nur den geplanten Versand, der Skin bleibt")
+	_sent.clear()
+	extras._on_joined()
+	extras._tick(100.0)
+	var hello := _sent.filter(func(s): return s[0] == "hello" and s[1] == 1)
+	var to_host := _chunks_to(1)
+	_check(hello.size() == 1 and to_host.size() == 1 and to_host[0][2][1] == "skin"
+		and to_host[0][2][4] == bytes, "Beim Beitreten geht der neue Skin an den Host")
+	extras.clear_own("skin")
+	extras.free()
+
+	# Host: Hut im Hauptmenü gesetzt, gehostet, ein Gast sagt hallo
+	extras = _new_extras()
+	extras.set_own("skin", bytes, extras.SEND_DELAY)
+	extras.reset_session()
+	_players(network, [1, 2])
+	_sent.clear()
+	extras._handle_hello(2)
+	extras._tick(100.0)
+	var to_guest := _chunks_to(2)
+	_check(to_guest.size() == 1 and to_guest[0][2][0] == 1 and to_guest[0][2][4] == bytes,
+		"Host schickt den offline gesetzten Skin an den Neuen")
+	extras.clear_own("skin")
+	extras.free()
+	network.players = {}
+
+
+func _test_colors(network: Node, settings: Node) -> void:
 	print("Farben")
+	for bad: Variant in [99, -5, "rot"]:
+		settings.set_value(network.COLOR_WISH_SECTION, network.COLOR_WISH_KEY, bad)
+		_check(network.color_wish() == -1, "Gespeicherter Farbwunsch %s ergibt -1" % [bad])
+	settings.set_value(network.COLOR_WISH_SECTION, network.COLOR_WISH_KEY, 4)
+	_check(network.color_wish() == 4, "Gültiger Farbwunsch bleibt")
+	settings.set_value(network.COLOR_WISH_SECTION, network.COLOR_WISH_KEY, -1)
 	network.in_game = false
 	network.players = {1: {"name": "Host", "color": 0}, 2: {"name": "Gast", "color": 1}}
 	_check(not network._apply_color_request(2, 0), "Vergebene Farbe wird nicht übernommen")

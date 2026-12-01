@@ -2,9 +2,12 @@ extends Control
 ## Hauptmenü und Lobby.
 ##
 ## Drei „Seiten“ in einer Szene:
-## - StartSeite: Name eingeben, hosten, Spiel suchen oder per IP beitreten
-## - LobbySeite: Spielerliste, Modus-Auswahl samt Lobby-Optionen, Start (nur Host)
-## - WalrossSeite: „Mein Walross“ gestalten (Skin, Stimme, Foto), mit Vorschau
+## - StartSeite: Name eingeben, Walross gestalten, hosten, Spiel suchen oder
+##   per IP beitreten
+## - LobbySeite: Spielerliste, Modus-Auswahl, Start (nur Host)
+## - WalrossSeite: „Mein Walross“ gestalten (Skin, Stimme, Foto), mit Vorschau.
+##   Zwei Eingänge (StartSeite und LobbySeite); „Fertig“ führt zurück in die
+##   Lobby, wenn man verbunden ist, sonst ins Hauptmenü.
 ##
 ## Test-Argumente (siehe core/dev_args.gd):
 ##   --name=Horst  --host  --join=IP  --autostart=3  --autostart-delay=SEK  --quit=SEKUNDEN
@@ -40,6 +43,7 @@ func _ready() -> void:
 	%StartKnopf.pressed.connect(_on_start_pressed)
 	%ModusAuswahl.item_selected.connect(_on_mode_selected)
 	%WalrossKnopf.pressed.connect(_show_walrus_page)
+	%WalrossStartKnopf.pressed.connect(_show_walrus_page)
 
 	Network.players_changed.connect(_update_lobby)
 	Network.lobby_changed.connect(_update_lobby)
@@ -59,7 +63,7 @@ func _ready() -> void:
 	mic_panel.calibration_succeeded.connect(_on_calibration_succeeded)
 	%MikrofonBereich.add_child(mic_panel)
 	_walrus_page = WalrusPage.new()
-	_walrus_page.done.connect(_show_lobby)
+	_walrus_page.done.connect(_close_walrus_page)
 	%WalrossSeite.add_child(_walrus_page)
 
 	for mode_id in ModeRegistry.get_mode_ids():
@@ -100,12 +104,22 @@ func _show_lobby() -> void:
 	_update_lobby()
 
 
-## Seite „Mein Walross“. Spielerliste und Autostart laufen im Hintergrund weiter.
+## Seite „Mein Walross“, aus dem Hauptmenü oder aus der Lobby. Aus der Lobby
+## laufen Spielerliste und Autostart im Hintergrund weiter, aus dem Hauptmenü
+## die LAN-Suche.
 func _show_walrus_page() -> void:
 	%StartSeite.visible = false
 	%LobbySeite.visible = false
 	%WalrossSeite.visible = true
 	_set_status("")
+
+
+## „Fertig“: zurück dorthin, wo man herkam.
+func _close_walrus_page() -> void:
+	if Network.is_online():
+		_show_lobby()
+	else:
+		_show_start()
 
 
 ## Nach gelungenem Brüll-Test: Fehlen noch eigene Sounds, gleich den Reiter
@@ -158,9 +172,16 @@ func _join(ip: String) -> void:
 		_set_status("Beitreten fehlgeschlagen: %s" % error_string(err))
 		return
 	_set_status("Verbinde mit %s ..." % ip)
-	%HostKnopf.disabled = true
 	%BeitretenKnopf.disabled = true
-	%IpKnopf.disabled = true
+	_set_connecting(true)
+
+
+## Während „Verbinde mit …“ sind Hosten, Beitreten per IP und „Mein Walross“
+## gesperrt (sonst risse die Anmeldung den Spieler aus der Walross-Seite).
+func _set_connecting(connecting: bool) -> void:
+	%HostKnopf.disabled = connecting
+	%IpKnopf.disabled = connecting
+	%WalrossStartKnopf.disabled = connecting
 
 
 func _on_joined() -> void:
@@ -171,8 +192,7 @@ func _on_connection_failed(reason: String) -> void:
 	_show_start()
 	_set_status(reason)
 	Network.last_message = ""
-	%HostKnopf.disabled = false
-	%IpKnopf.disabled = false
+	_set_connecting(false)
 
 
 func _on_disconnected(reason: String) -> void:
@@ -200,7 +220,8 @@ func _update_game_list() -> void:
 # ---------------------------------------------------------------------------
 
 func _update_lobby() -> void:
-	if not (%LobbySeite.visible or %WalrossSeite.visible):
+	# Offline gibt es keine Lobby zu aktualisieren (Walross-Seite aus dem Hauptmenü).
+	if not Network.is_online() or not (%LobbySeite.visible or %WalrossSeite.visible):
 		return
 	var host_name := Network.player_name(1)
 	if Network.is_host():
@@ -319,8 +340,7 @@ func _on_start_pressed() -> void:
 func _on_leave_pressed() -> void:
 	Network.leave()
 	_show_start()
-	%HostKnopf.disabled = false
-	%IpKnopf.disabled = false
+	_set_connecting(false)
 
 
 func _on_game_started(mode_id: String) -> void:
