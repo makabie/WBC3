@@ -87,6 +87,7 @@ func _ready() -> void:
 # ---------------------------------------------------------------------------
 
 func _show_start() -> void:
+	%Titelbild.visible = true
 	%StartSeite.visible = true
 	%LobbySeite.visible = false
 	%WalrossSeite.visible = false
@@ -96,6 +97,7 @@ func _show_start() -> void:
 
 
 func _show_lobby() -> void:
+	%Titelbild.visible = false
 	%StartSeite.visible = false
 	%LobbySeite.visible = true
 	%WalrossSeite.visible = false
@@ -108,6 +110,7 @@ func _show_lobby() -> void:
 ## laufen Spielerliste und Autostart im Hintergrund weiter, aus dem Hauptmenü
 ## die LAN-Suche.
 func _show_walrus_page() -> void:
+	%Titelbild.visible = false
 	%StartSeite.visible = false
 	%LobbySeite.visible = false
 	%WalrossSeite.visible = true
@@ -393,5 +396,7 @@ func _handle_dev_args() -> void:
 	elif args.has("join"):
 		%IpEingabe.text = args["join"]
 		_join(args["join"])
-	DevArgs.screenshot_if_requested(self)
+	# Mit --intro hat das Intro das Bildschirmfoto schon übernommen.
+	if not args.has("intro"):
+		DevArgs.screenshot_if_requested(self)
 	DevArgs.quit_if_requested(get_tree())

@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://ui/main_menu.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/titelbild.png" id="2"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -42,6 +43,16 @@ theme_override_constants/margin_bottom = 20
 [node name="Inhalt" type="VBoxContainer" parent="Mitte/Kasten/Rand"]
 layout_mode = 2
 theme_override_constants/separation = 10
+
+[node name="Titelbild" type="TextureRect" parent="Mitte/Kasten/Rand/Inhalt"]
+unique_name_in_owner = true
+texture_filter = 2
+custom_minimum_size = Vector2(160, 160)
+layout_mode = 2
+size_flags_horizontal = 4
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Titel" type="Label" parent="Mitte/Kasten/Rand/Inhalt"]
 layout_mode = 2
@@ -93,7 +104,7 @@ text = "Spiele im LAN (werden automatisch gesucht):"
 
 [node name="SpieleListe" type="ItemList" parent="Mitte/Kasten/Rand/Inhalt/StartSeite"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 140)
+custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 
 [node name="BeitretenKnopf" type="Button" parent="Mitte/Kasten/Rand/Inhalt/StartSeite"]
