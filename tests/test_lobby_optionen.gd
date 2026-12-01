@@ -17,10 +17,12 @@ func _initialize() -> void:
 	_check(options.size() >= 1 and options[0]["key"] == "scholle", "Eisscholle deklariert die Option „scholle“")
 	_check(options.size() >= 1 and options[0]["werte"].keys() == ["klassisch", "donut", "treibeis", "zufall"],
 		"Scholle: Klassisch, Donut, Treibeis, Zufall")
+	_check(options.size() >= 2 and options[1]["key"] == "zufallsevents" and not options[1].has("werte"),
+		"Eisscholle deklariert das Häkchen „zufallsevents“")
 	_check(registry.get_lobby_options("gibt_es_nicht").is_empty(), "Unbekannter Modus hat keine Optionen")
 
 	# --- Standardwerte ---
-	_check(registry.default_options("eisscholle") == {"scholle": "klassisch"},
+	_check(registry.default_options("eisscholle") == {"scholle": "klassisch", "zufallsevents": true},
 		"Standard ist der Wert aus dem Abschnitt (%s)" % registry.default_options("eisscholle"))
 
 	# --- Prüfung ---
@@ -29,6 +31,8 @@ func _initialize() -> void:
 	_check(registry.is_valid_option("eisscholle", "scholle", "treibeis"), "Treibeis ist erlaubt")
 	_check(not registry.is_valid_option("eisscholle", "scholle", "lava"), "Unbekannter Wert wird abgelehnt")
 	_check(not registry.is_valid_option("eisscholle", "scholle", true), "Falscher Typ wird abgelehnt")
+	_check(registry.is_valid_option("eisscholle", "zufallsevents", false), "Häkchen: false ist erlaubt")
+	_check(not registry.is_valid_option("eisscholle", "zufallsevents", "nein"), "Häkchen: Text wird abgelehnt")
 	_check(not registry.is_valid_option("eisscholle", "siege_fuer_match", 1), "Keine Option → abgelehnt")
 	_check(not registry.is_valid_option("eisscholle", "quatsch", "donut"), "Unbekannter Schlüssel wird abgelehnt")
 
@@ -39,6 +43,9 @@ func _initialize() -> void:
 		"Ohne Optionen gelten die Config-Werte")
 	var donut: Dictionary = registry.effective_settings("eisscholle", {"scholle": "donut"}, "")
 	_check(donut.get("scholle") == "donut", "Lobby-Option landet in den Einstellungen")
+	var quiet: Dictionary = registry.effective_settings("eisscholle", {"zufallsevents": false}, "")
+	_check(quiet.get("zufallsevents") == false and quiet.get("event_orca") == true,
+		"Häkchen „Zufallsevents“ landet in den Einstellungen, Einzelschalter bleiben")
 	var bad: Dictionary = registry.effective_settings("eisscholle",
 		{"scholle": "lava", "siege_fuer_match": 1}, "")
 	_check(bad.get("scholle") == "klassisch" and bad.get("siege_fuer_match") == 5,

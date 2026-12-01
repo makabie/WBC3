@@ -93,3 +93,10 @@ save("los", tone(lambda t: 990, 0.4, math.sin, 0.005, 0.2))
 save("rundensieg", sum((tone(lambda t, f=f: f, 0.18, saw, 0.005, 0.08) for f in (523, 659, 784, 1046)), []))
 save("fanfare", sum((tone(lambda t, f=f: f, d, saw, 0.01, 0.1, 0.01) for f, d in
                      ((392, 0.2), (392, 0.2), (392, 0.2), (523, 0.6), (659, 0.3), (784, 0.9))), []))
+# Zufallsevents (neue Sounds immer hier unten anhängen – der feste Seed lässt
+# die bisherigen Dateien dann unverändert)
+save("orca", mix(tone(lambda t: 220 + 180 * math.sin(t * 6), 1.0, math.sin, 0.05, 0.4, vibrato=0.02),
+                 noise(1.0, 0.3, 0.5, 0.15)))   # Orca-Pfiff über Wellenrauschen
+save("sturm", noise(1.6, 0.5, 0.8, 0.08))       # Windböe
+save("robbe", sum((tone(lambda t, f=f: f * (1 - t), 0.16, saw, 0.005, 0.06) + [0.0] * 1500
+                   for f in (520, 460, 560)), []))  # „Ork! Ork! Ork!“

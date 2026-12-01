@@ -11,6 +11,8 @@ extends Node2D
 ## gleiche Segmente). Übers Netz gehen nur Schollen-ID und Segment-Nummern.
 ## Treibende Inseln (Treibeis) sind eine reine Funktion der Rundenzeit:
 ## set_time(elapsed) legt auf jedem PC dieselbe Lage fest.
+## Bisse (Orca, siehe events/orca_event.gd) sind Kreise relativ zum Insel-
+## mittelpunkt: Dort ist Wasser – außer im Kern, der bleibt unzerstörbar.
 
 const RING_WIDTH := 70.0
 ## Ungefähre Bogenlänge eines Segments (Pixel)
@@ -30,7 +32,8 @@ const WATER_COLOR := Color(0.05, 0.2, 0.4)
 ## ID der aktuellen Scholle (z. B. „klassisch“, „donut“)
 var layout_id := ""
 ## Inseln: { center, hole, core, radius } – siehe FloeLayouts.
-## Zusätzlich "start": Mittelpunkt bei t = 0, "drift": Richtung (falls sie treibt).
+## Zusätzlich "start": Mittelpunkt bei t = 0, "drift": Richtung (falls sie treibt),
+## "bites": Array von { "local": Vector2, "radius": float } (Orca-Bisse).
 var islands: Array[Dictionary] = []
 ## Wer sprintet, ist in der Luft und fällt nicht ins Wasser (Treibeis)
 var jump_by_sprint := false
@@ -60,6 +63,7 @@ func build(layout: Dictionary) -> void:
 		var island: Dictionary = layout_islands[island_index].duplicate()
 		island["core"] = clampf(island["core"], island["hole"], island["radius"])
 		island["start"] = island["center"]
+		island["bites"] = []
 		islands.append(island)
 		var core: float = island["core"]
 		var radius: float = island["radius"]
@@ -134,10 +138,54 @@ func is_on_ice(pos: Vector2) -> bool:
 			continue
 		if dist <= island["core"] and island["core"] > island["hole"]:
 			return true # Kern (Inseln ohne Kern, z. B. beim Treibeis, haben keinen)
+		if _in_bite(island, pos):
+			continue # weggebissen – Wasser
 		var index := _segment_in_island(i, pos)
 		if index >= 0 and segments[index]["state"] != 2:
 			return true
 	return false
+
+
+## Liegt die Stelle im unzerstörbaren Kern einer Insel?
+func is_core(pos: Vector2) -> bool:
+	for island in islands:
+		var dist: float = (pos - island["center"]).length()
+		if dist >= island["hole"] and dist <= island["core"] and island["core"] > island["hole"]:
+			return true
+	return false
+
+
+func _in_bite(island: Dictionary, pos: Vector2) -> bool:
+	var local: Vector2 = pos - island["center"]
+	for bite in island["bites"]:
+		if local.distance_to(bite["local"]) <= bite["radius"]:
+			return true
+	return false
+
+
+## Erster Eispunkt auf dem Strahl von außen (jenseits von extent()) zur
+## Mitte in Richtung angle: { "pos", "island", "local" } – {} = kein Eis.
+## local ist die Lage relativ zum Inselmittelpunkt (treibt mit der Insel).
+func edge_point(angle: float) -> Dictionary:
+	var dir := Vector2.from_angle(angle)
+	var r := extent() + 10.0
+	while r >= 0.0:
+		var pos := dir * r
+		if is_on_ice(pos):
+			var island := island_at(pos)
+			if island >= 0:
+				return {"pos": pos, "island": island, "local": pos - islands[island]["center"]}
+		r -= 2.0
+	return {}
+
+
+## Orca-Biss: Kreis um local (relativ zum Inselmittelpunkt) wird Wasser.
+## Der Kern bleibt Eis (is_on_ice prüft ihn zuerst).
+func add_bite(island: int, local: Vector2, radius: float) -> void:
+	if island < 0 or island >= islands.size():
+		return
+	islands[island]["bites"].append({"local": local, "radius": radius})
+	queue_redraw()
 
 
 ## Nummer des Segments an dieser Stelle (-1 = Kern, Loch oder außerhalb).
@@ -319,17 +367,6 @@ func _draw() -> void:
 	for i in 10:
 		var r := extent() + 60.0 + i * 70.0
 		draw_arc(Vector2.ZERO, r, 0, TAU, 96, Color(1, 1, 1, 0.04), 3.0)
-	# Kerne (beim Donut ein Ring um das Loch)
-	for island in islands:
-		var center: Vector2 = island["center"]
-		if island["hole"] > 0.0:
-			# Als Kreisring aus Stücken (ein Polygon kann kein Loch haben)
-			for i in 16:
-				draw_colored_polygon(_ring_polygon(center, island["hole"], island["core"] + 1.0,
-					TAU * i / 16, TAU * (i + 1) / 16), ICE_COLOR)
-			draw_arc(center, island["hole"], 0, TAU, 128, ICE_EDGE, 1.5)
-		else:
-			draw_circle(center, island["core"] + 1.0, ICE_COLOR)
 	# Segmente
 	for s in segments:
 		if s["state"] == 2:
@@ -351,6 +388,23 @@ func _draw() -> void:
 		draw_polyline(poly + PackedVector2Array([poly[0]]), ICE_EDGE, 1.5)
 		if s["state"] == 1:
 			_draw_cracks(s)
+	# Orca-Bisse (Wasser) über den Segmenten, darüber der unzerstörbare Kern
+	for island in islands:
+		for bite in island["bites"]:
+			var at: Vector2 = island["center"] + bite["local"]
+			draw_circle(at, bite["radius"], WATER_COLOR)
+			draw_arc(at, bite["radius"], 0, TAU, 48, ICE_EDGE, 1.5)
+	# Kerne (beim Donut ein Ring um das Loch)
+	for island in islands:
+		var center: Vector2 = island["center"]
+		if island["hole"] > 0.0:
+			# Als Kreisring aus Stücken (ein Polygon kann kein Loch haben)
+			for i in 16:
+				draw_colored_polygon(_ring_polygon(center, island["hole"], island["core"] + 1.0,
+					TAU * i / 16, TAU * (i + 1) / 16), ICE_COLOR)
+			draw_arc(center, island["hole"], 0, TAU, 128, ICE_EDGE, 1.5)
+		else:
+			draw_circle(center, island["core"] + 1.0, ICE_COLOR)
 
 
 func _segment_polygon(s: Dictionary) -> PackedVector2Array:

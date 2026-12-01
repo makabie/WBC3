@@ -174,6 +174,7 @@ func _make_mode(count: int) -> Node:
 	var mode: Node = load("res://modes/eisscholle/eisscholle.tscn").instantiate()
 	mode.settings = root.get_node("ModeRegistry").get_settings("eisscholle")
 	mode.settings["zeitlupe_dauer"] = 0.05
+	mode.settings["zufallsevents"] = false # Event-Ansagen würden die Text-Prüfung stören
 	mode.player_ids = ids
 	root.add_child(mode)
 	mode.setup_mode()

@@ -15,6 +15,8 @@ extends GameMode
 ## DOUBLE_SPLASH_WINDOW), Schollenbruch (erster Riss der Runde), Letztes
 ## Walross (Runde endet mit einem Überlebenden), Sudden Death.
 ## Ausgeschiedene fliegen als Geister-Möwe herum und werfen Fische.
+## Zufallsevents (Orca, Schneesturm, Robbenparade) steuert der Knoten
+## „Ereignisse“ (events/event_director.gd); Lobby-Häkchen „zufallsevents“.
 ##
 ## Punkte: Rundensieg + je ein Punkt für jedes Walross, das man zuletzt
 ## berührt hat, bevor es ins Wasser fiel.
@@ -62,6 +64,7 @@ var _clock_stopped := false
 
 @onready var floe: IceFloe = $Scholle
 @onready var camera: Camera2D = $Kamera
+@onready var events: EventDirector = $Ereignisse
 
 
 func setup_mode() -> void:
@@ -147,6 +150,7 @@ func _halt_clock() -> void:
 	_stop_clock.rpc(elapsed)
 	for w in herd.walruses.values():
 		w.ice_velocity = Vector2.ZERO
+		w.wind = Vector2.ZERO
 
 
 func end_round() -> void:
@@ -199,6 +203,7 @@ func _physics_process(delta: float) -> void:
 	_update_shrinking()
 	_update_gulls(delta)
 	_update_fish(delta)
+	events.tick(delta)
 	_check_falls()
 	_send_state(delta)
 
@@ -381,6 +386,9 @@ func _reset_round(new_floe_id: String) -> void:
 	if herd:
 		for w in herd.walruses.values():
 			w.ice_velocity = Vector2.ZERO
+			w.wind = Vector2.ZERO
+	if events:
+		events.reset()
 	Engine.time_scale = 1.0
 	_build_floe()
 	_fit_camera()
@@ -415,6 +423,15 @@ func _stop_clock(end_elapsed: float) -> void:
 	_running = false
 	_clock_stopped = true
 	floe.set_time(elapsed)
+
+
+## Host → alle: Orca-Biss. Kreis um local (relativ zum Mittelpunkt der
+## Insel) wird Wasser – der Kern bleibt Eis.
+@rpc("authority", "reliable", "call_local")
+func _bite(island: int, local: Vector2, radius: float) -> void:
+	floe.add_bite(island, local, radius)
+	Sfx.play("bruch", -3.0)
+	print("[Eisscholle] Orca-Biss: Insel %d, %s" % [island, local.round()])
 
 
 ## island = Insel des Fisches (-1 = Wasser), local = Lage relativ zu ihrem
