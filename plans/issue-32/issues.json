@@ -1,0 +1,16 @@
+[
+  {
+    "key": "jagd",
+    "title": "Herde gegen Eisbär 1/2: Rollen, Fische, Fangen und Team-Sieg",
+    "body": "Neuer Modus `eisbaer`: Ein wechselnder Spieler jagt als Eisbär, die anderen sammeln auf einem Eisfeld mit Schneewall gemeinsam Fische und lassen sich nicht fangen. Der Kern bekommt einen Rundensieg für mehrere Spieler und kleine Haken an Walross und Herde, deren Standard das heutige Verhalten ist. Der Battle Cry wirkt hier noch als normale Druckwelle.\n\nAbnahme: Der Modus ist in der Lobby wählbar und mit 2–12 Spielern spielbar; Herde und Bär gewinnen nach den Regeln im Plan, auch wenn Spieler das Match verlassen. `test_eisbaer.gd` und alle vorhandenen Tests sind grün, die Logs von Host und zwei Clients stimmen überein.",
+    "plan_anchor": "jagd",
+    "blocked_by": []
+  },
+  {
+    "key": "bruellen",
+    "title": "Herde gegen Eisbär 2/2: Gemeinsames Brüllen verjagt den Bären",
+    "body": "Brüllen genug Walrosse in der Nähe des Bären binnen einer Sekunde, flieht er 4 Sekunden lang, fängt niemanden und ist danach 6 Sekunden unbeeindruckt. Beim Brüllen stoßen sich Walrosse nicht mehr gegenseitig weg; eine Anzeige am Bären zeigt, wie viele Schreie noch fehlen.\n\nAbnahme: Schwelle, Zeitfenster, Reichweite, Flucht und Pause wirken wie im Plan beschrieben, die Druckwelle der Eisscholle bleibt unverändert. Der erweiterte `test_eisbaer.gd` und alle vorhandenen Tests sind grün, die Logs von Host und zwei Clients stimmen überein.",
+    "plan_anchor": "bruellen",
+    "blocked_by": ["jagd"]
+  }
+]
