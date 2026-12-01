@@ -13,9 +13,9 @@ config_version=5
 config/name="Walross Battle Cry"
 config/description="Albernes LAN-Party-Spiel: Walrosse schubsen sich von der Eisscholle."
 config/version="0.1.0"
-run/main_scene="res://ui/main_menu.tscn"
+run/main_scene="res://ui/intro.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://assets/titelbild.png"
 
 [audio]
 
