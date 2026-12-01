@@ -8,6 +8,9 @@ extends GameMode
 ##   0 s   Walrosse stehen im Kreis am Rand, Countdown, los
 ##  30 s   Die Scholle bricht stückweise vom Rand ab (Risse vorher sichtbar)
 ##  90 s   Sudden Death: nur noch der Kern, das Eis wird rutschiger
+## Treibeis: sieben Inseln treiben auseinander (Lage = Funktion von elapsed,
+## auf allen PCs gleich). Wer sprintet, springt über den Spalt. Statt Rand-
+## stücken versinkt alle treibeis_abbruch_intervall Sekunden eine Außeninsel.
 ## Ansager-Rufe (callout): Doppel-Platsch (zwei Stürze binnen
 ## DOUBLE_SPLASH_WINDOW), Schollenbruch (erster Riss der Runde), Letztes
 ## Walross (Runde endet mit einem Überlebenden), Sudden Death.
@@ -31,7 +34,9 @@ const STATE_SEND_INTERVAL := 0.05
 
 ## Peer-ID → { "pos": Vector2, "cooldown": float }
 var gulls: Dictionary = {}
-## Fisch-ID → { "pos": Vector2, "age": float, "owner": int }
+## Fisch-ID → { "pos": Vector2, "age": float, "owner": int, "island": int,
+## "local": Vector2 } – der Fisch treibt mit seiner Insel (island -1 =
+## Wasser, local ist dann die Weltposition).
 var fish: Dictionary = {}
 ## Sekunden seit Rundenbeginn
 var elapsed := 0.0
@@ -52,6 +57,8 @@ var _gone: Dictionary = {}
 var _last_fall_time := -1.0
 ## Ansager: „Schollenbruch“ schon gerufen in dieser Runde?
 var _break_called := false
+## Client: Uhr am Rundenende angehalten – späte Zeit-Pakete verwerfen
+var _clock_stopped := false
 
 @onready var floe: IceFloe = $Scholle
 @onready var camera: Camera2D = $Kamera
@@ -76,8 +83,19 @@ func _floe_radius() -> float:
 
 
 func _build_floe() -> void:
-	floe.build(FloeLayouts.create(floe_id, _floe_radius(), float(get_setting("radius_kern", 150.0))))
+	floe.build(FloeLayouts.create(floe_id, _floe_radius(), float(get_setting("radius_kern", 150.0)), {
+		"gap_start": float(get_setting("treibeis_spalt_start", 40.0)),
+		"drift": float(get_setting("treibeis_drift", 2.0)),
+		"gap_max": float(get_setting("treibeis_spalt_max", 110.0)),
+	}))
 	floe_id = floe.layout_id
+
+
+## Einstellung je nach Scholle: Treibeis hat eigene Abbruch-Werte.
+func _break_setting(key: String, default: float) -> float:
+	if floe_id == "treibeis":
+		return float(get_setting("treibeis_" + key, get_setting(key, default)))
+	return float(get_setting(key, default))
 
 
 ## Kamera so zoomen, dass die ganze Scholle zu sehen ist.
@@ -123,6 +141,14 @@ func begin_round() -> void:
 	_running = true
 
 
+## Uhr anhalten (Rundenende): Host und Clients bleiben bei derselben Zeit
+## und damit bei derselben Lage der Inseln stehen.
+func _halt_clock() -> void:
+	_stop_clock.rpc(elapsed)
+	for w in herd.walruses.values():
+		w.ice_velocity = Vector2.ZERO
+
+
 func end_round() -> void:
 	_running = false
 	_reset_round.rpc("")
@@ -160,11 +186,16 @@ func _physics_process(delta: float) -> void:
 		# Clients: Zeit weiterlaufen lassen (wird regelmäßig korrigiert)
 		if _running:
 			elapsed += delta
+		floe.set_time(elapsed)
 		_age_fish(delta)
+		_place_fish()
 		return
 	if not _running:
 		return
 	elapsed += delta
+	floe.set_time(elapsed)
+	_place_fish()
+	_update_ice_velocity()
 	_update_shrinking()
 	_update_gulls(delta)
 	_update_fish(delta)
@@ -172,8 +203,25 @@ func _physics_process(delta: float) -> void:
 	_send_state(delta)
 
 
+## Walrosse werden vom treibenden Eis mitgenommen (wer springt, nicht).
+func _update_ice_velocity() -> void:
+	for w in herd.get_alive_walruses():
+		if floe.jump_by_sprint and w.sprint_time > 0.0:
+			w.ice_velocity = Vector2.ZERO
+		else:
+			w.ice_velocity = floe.ice_velocity_at(w.position)
+
+
+## Fische liegen auf ihrer Insel und treiben mit ihr.
+func _place_fish() -> void:
+	for f in fish.values():
+		var island: int = f["island"]
+		if island >= 0 and island < floe.islands.size():
+			f["pos"] = floe.islands[island]["center"] + f["local"]
+
+
 func _update_shrinking() -> void:
-	var warning: float = get_setting("riss_vorwarnung", 2.0)
+	var warning := _break_setting("riss_vorwarnung", 2.0)
 	if not _sudden_death and elapsed >= float(get_setting("sudden_death_ab", 90.0)):
 		# Sudden Death: alles außer dem Kern reißt auf einmal, Eis wird glatter
 		_sudden_death = true
@@ -184,7 +232,7 @@ func _update_shrinking() -> void:
 		return
 	if _sudden_death or elapsed < _next_break:
 		return
-	_next_break = elapsed + float(get_setting("abbruch_intervall", 1.5))
+	_next_break = elapsed + _break_setting("abbruch_intervall", 1.5)
 	var candidates := floe.outermost_intact_segments()
 	if not candidates.is_empty():
 		if not _break_called:
@@ -209,7 +257,8 @@ func _check_falls() -> void:
 	if _finishing:
 		return # Sieger steht fest – in der Zeitlupe fällt niemand mehr
 	for w in herd.get_alive_walruses():
-		if not floe.is_on_ice(w.position):
+		# Auf Treibeis ist ein sprintendes Walross in der Luft
+		if floe.falls_into_water(w.position, w.sprint_time > 0.0):
 			_walrus_fell(w)
 
 
@@ -251,6 +300,7 @@ func _check_round_over() -> void:
 	await get_tree().create_timer(get_setting("zeitlupe_dauer", 1.5), true, false, true).timeout
 	_set_slowmo.rpc(false)
 	_running = false
+	_halt_clock()
 	herd.set_controls_enabled(false)
 	if winner != 0:
 		points_awarded.emit(winner, int(get_setting("punkte_rundensieg", 3)), "Rundensieg")
@@ -270,7 +320,9 @@ func _update_gulls(delta: float) -> void:
 		gull["cooldown"] = maxf(gull["cooldown"] - delta, 0.0)
 		if input["sprint"] and gull["cooldown"] <= 0.0:
 			gull["cooldown"] = float(get_setting("moewe_fisch_cooldown", 10.0))
-			_spawn_fish.rpc(_next_fish_id, gull["pos"], id)
+			var island := floe.island_at(gull["pos"])
+			var local: Vector2 = gull["pos"] - floe.islands[island]["center"] if island >= 0 else gull["pos"]
+			_spawn_fish.rpc(_next_fish_id, island, local, id)
 			_next_fish_id += 1
 
 
@@ -321,8 +373,13 @@ func _reset_round(new_floe_id: String) -> void:
 	elapsed = 0.0
 	_running = false
 	_sudden_death = false
+	# Am Rundenende („“) bleibt die Uhr stehen, bis die nächste Runde beginnt
+	_clock_stopped = new_floe_id == ""
 	gulls.clear()
 	fish.clear()
+	if herd:
+		for w in herd.walruses.values():
+			w.ice_velocity = Vector2.ZERO
 	Engine.time_scale = 1.0
 	_build_floe()
 	_fit_camera()
@@ -349,9 +406,24 @@ func _set_slowmo(enabled: bool) -> void:
 	Engine.time_scale = 0.25 if enabled else 1.0
 
 
+## Host → alle: Uhr am Rundenende anhalten. Danach verwerfen Clients
+## verspätete Zeit-Pakete bis zur nächsten Runde.
 @rpc("authority", "reliable", "call_local")
-func _spawn_fish(id: int, pos: Vector2, owner_id: int) -> void:
-	fish[id] = {"pos": pos, "age": 0.0, "owner": owner_id}
+func _stop_clock(end_elapsed: float) -> void:
+	elapsed = end_elapsed
+	_running = false
+	_clock_stopped = true
+	floe.set_time(elapsed)
+
+
+## island = Insel des Fisches (-1 = Wasser), local = Lage relativ zu ihrem
+## Mittelpunkt (bei -1 die Weltposition).
+@rpc("authority", "reliable", "call_local")
+func _spawn_fish(id: int, island: int, local: Vector2, owner_id: int) -> void:
+	if island < 0 or island >= floe.islands.size():
+		island = -1
+	fish[id] = {"pos": local, "age": 0.0, "owner": owner_id, "island": island, "local": local}
+	_place_fish()
 	Sfx.play("fisch")
 
 
@@ -362,6 +434,8 @@ func _remove_fish(id: int) -> void:
 
 @rpc("authority", "unreliable_ordered")
 func _mode_state(new_elapsed: float, gull_data: PackedFloat32Array) -> void:
+	if _clock_stopped:
+		return # Paket kam nach dem Rundenende an
 	elapsed = new_elapsed
 	_running = true # ab jetzt zählt der Client die Zeit selbst weiter
 	var seen := {}

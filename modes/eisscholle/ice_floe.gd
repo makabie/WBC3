@@ -9,6 +9,8 @@ extends Node2D
 ##
 ## Die Scholle wird auf allen PCs gleich aufgebaut (gleiches Layout →
 ## gleiche Segmente). Übers Netz gehen nur Schollen-ID und Segment-Nummern.
+## Treibende Inseln (Treibeis) sind eine reine Funktion der Rundenzeit:
+## set_time(elapsed) legt auf jedem PC dieselbe Lage fest.
 
 const RING_WIDTH := 70.0
 ## Ungefähre Bogenlänge eines Segments (Pixel)
@@ -17,6 +19,8 @@ const SEGMENT_LENGTH := 150.0
 const BOT_SAFE_FACTOR := 0.55
 ## Startplätze: Anteil des Radius bei Inseln ohne Loch
 const SPAWN_FACTOR := 0.75
+## Treibeis: zwei Walrosse auf einer Insel stehen so weit neben der Mitte
+const SPAWN_PAIR_OFFSET := 40.0
 
 const ICE_COLOR := Color(0.9, 0.96, 1.0)
 const ICE_EDGE := Color(0.7, 0.85, 0.95)
@@ -25,8 +29,16 @@ const WATER_COLOR := Color(0.05, 0.2, 0.4)
 
 ## ID der aktuellen Scholle (z. B. „klassisch“, „donut“)
 var layout_id := ""
-## Inseln: { center, hole, core, radius } – siehe FloeLayouts
+## Inseln: { center, hole, core, radius } – siehe FloeLayouts.
+## Zusätzlich "start": Mittelpunkt bei t = 0, "drift": Richtung (falls sie treibt).
 var islands: Array[Dictionary] = []
+## Wer sprintet, ist in der Luft und fällt nicht ins Wasser (Treibeis)
+var jump_by_sprint := false
+## Treibeis: Tempo (px/s) und größte Verschiebung (px) der Außeninseln
+var drift_speed := 0.0
+var drift_max := 0.0
+var _spawn_per_island := false
+var _shift := 0.0
 ## Ein Segment: { island, ring, inner, outer, start, end, state } – Radien
 ## relativ zum Inselmittelpunkt; state: 0 heil, 1 rissig, 2 weg
 var segments: Array[Dictionary] = []
@@ -36,15 +48,28 @@ var _time := 0.0
 ## Scholle nach einem Layout aus FloeLayouts neu aufbauen (alle Segmente heil).
 func build(layout: Dictionary) -> void:
 	layout_id = layout.get("id", "")
+	jump_by_sprint = layout.get("jump_by_sprint", false)
+	drift_speed = layout.get("drift_speed", 0.0)
+	drift_max = layout.get("drift_max", 0.0)
+	_spawn_per_island = layout.get("spawn_per_island", false)
+	_shift = 0.0
 	islands.clear()
 	segments.clear()
 	var layout_islands: Array = layout.get("islands", [])
 	for island_index in layout_islands.size():
 		var island: Dictionary = layout_islands[island_index].duplicate()
 		island["core"] = clampf(island["core"], island["hole"], island["radius"])
+		island["start"] = island["center"]
 		islands.append(island)
 		var core: float = island["core"]
 		var radius: float = island["radius"]
+		if island.get("single", false) and radius > core:
+			# Ein einziges Segment über die ganze Insel (Treibeis)
+			segments.append({
+				"island": island_index, "ring": 0, "inner": core, "outer": radius,
+				"start": 0.0, "end": TAU, "state": 0, "single": true,
+			})
+			continue
 		var ring_count := ceili((radius - core) / RING_WIDTH)
 		for ring in ring_count:
 			var inner := core + ring * (radius - core) / ring_count
@@ -58,6 +83,48 @@ func build(layout: Dictionary) -> void:
 	queue_redraw()
 
 
+## Lage der treibenden Inseln zur Rundenzeit t (Sekunden). Läuft auf Host
+## und Clients am Anfang jedes Physik-Ticks – gleiche Zeit, gleiche Lage.
+func set_time(t: float) -> void:
+	var shift := clampf(drift_speed * t, 0.0, drift_max)
+	if shift == _shift:
+		return
+	_shift = shift
+	for island in islands:
+		if island.get("drift") is Vector2:
+			island["center"] = island["start"] + island["drift"] * shift
+	queue_redraw()
+
+
+## Geschwindigkeit einer Insel (px/s); null, sobald sie ausgetrieben ist.
+func island_velocity(index: int) -> Vector2:
+	if index < 0 or index >= islands.size() or _shift >= drift_max:
+		return Vector2.ZERO
+	var drift: Variant = islands[index].get("drift")
+	return drift * drift_speed if drift is Vector2 else Vector2.ZERO
+
+
+## Geschwindigkeit des Eises an dieser Stelle (Wasser: null).
+func ice_velocity_at(pos: Vector2) -> Vector2:
+	if not is_on_ice(pos):
+		return Vector2.ZERO
+	return island_velocity(island_at(pos))
+
+
+## Fällt ein Walross an dieser Stelle ins Wasser? Wer auf Treibeis sprintet,
+## ist in der Luft und fällt erst, wenn er nach dem Sprint im Wasser steht.
+func falls_into_water(pos: Vector2, sprinting: bool) -> bool:
+	if jump_by_sprint and sprinting:
+		return false
+	return not is_on_ice(pos)
+
+
+## Breite des Spalts zwischen zwei Inseln (Rand zu Rand, px).
+func gap_between(a: int, b: int) -> float:
+	var distance: float = islands[a]["center"].distance_to(islands[b]["center"])
+	return distance - islands[a]["radius"] - islands[b]["radius"]
+
+
 ## Steht man an dieser Stelle auf Eis?
 func is_on_ice(pos: Vector2) -> bool:
 	for i in islands.size():
@@ -65,8 +132,8 @@ func is_on_ice(pos: Vector2) -> bool:
 		var dist: float = (pos - island["center"]).length()
 		if dist < island["hole"] or dist > island["radius"]:
 			continue
-		if dist <= island["core"]:
-			return true
+		if dist <= island["core"] and island["core"] > island["hole"]:
+			return true # Kern (Inseln ohne Kern, z. B. beim Treibeis, haben keinen)
 		var index := _segment_in_island(i, pos)
 		if index >= 0 and segments[index]["state"] != 2:
 			return true
@@ -92,11 +159,15 @@ func island_at(pos: Vector2) -> int:
 	return -1
 
 
-## Größter Abstand vom Nullpunkt, an dem Eis sein kann (für Kamera und Möwen).
+## Größter Abstand vom Nullpunkt, an dem Eis sein kann (für Kamera und
+## Möwen). Treibende Inseln zählen ganz ausgetrieben – die Kamera bleibt ruhig.
 func extent() -> float:
 	var result := 0.0
 	for island in islands:
-		result = maxf(result, island["center"].length() + island["radius"])
+		var center: Vector2 = island["start"]
+		if island.get("drift") is Vector2:
+			center += island["drift"] * drift_max
+		result = maxf(result, center.length() + island["radius"])
 	return result
 
 
@@ -106,6 +177,8 @@ func spawn_points(n: int) -> Array[Vector2]:
 	var result: Array[Vector2] = []
 	if islands.is_empty():
 		return result
+	if _spawn_per_island:
+		return _spawn_points_per_island(n)
 	var count := islands.size()
 	for i in n:
 		var island := islands[i % count]
@@ -117,6 +190,33 @@ func spawn_points(n: int) -> Array[Vector2]:
 	return result
 
 
+## Treibeis: Bis zu einem Walross pro Insel gleichmäßig auf die Inseln
+## außerhalb des Kerns verteilt (in der Inselmitte); bei mehr Walrossen
+## reihum zwei pro Insel, quer zur Außenrichtung ±SPAWN_PAIR_OFFSET versetzt.
+func _spawn_points_per_island(n: int) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	var spawn_islands: Array[Dictionary] = []
+	for island in islands:
+		if island["core"] < island["radius"]:
+			spawn_islands.append(island)
+	if spawn_islands.is_empty():
+		spawn_islands = islands.duplicate()
+	var count := spawn_islands.size()
+	for i in n:
+		var island: Dictionary
+		var offset := 0.0
+		if n <= count:
+			island = spawn_islands[i * count / n]
+		else:
+			island = spawn_islands[i % count]
+			var on_island := (n - i % count + count - 1) / count
+			offset = (i / count - (on_island - 1) / 2.0) * 2.0 * SPAWN_PAIR_OFFSET
+		var center: Vector2 = island["center"]
+		var side := center.normalized().orthogonal() if center.length() > 0.1 else Vector2.RIGHT
+		result.append(center + side * offset)
+	return result
+
+
 ## Sicherer Bereich für einen Bot an dieser Position:
 ## { "center": Vector2, "radius": float }. Auf einer Insel ohne Loch ist
 ## das ihre Mitte, beim Donut der nächste Punkt der Ringmitte (sonst liefen
@@ -124,7 +224,10 @@ func spawn_points(n: int) -> Array[Vector2]:
 func bot_home(pos: Vector2) -> Dictionary:
 	var best := {"center": Vector2.ZERO, "radius": 200.0}
 	var best_dist := INF
-	for island in islands:
+	for index in islands.size():
+		var island := islands[index]
+		if not _island_has_ice(index):
+			continue # versunken – dort ist nichts mehr sicher
 		var center: Vector2 = island["center"]
 		var home := center
 		var safe: float = island["radius"] * BOT_SAFE_FACTOR
@@ -138,6 +241,16 @@ func bot_home(pos: Vector2) -> Dictionary:
 			best_dist = dist
 			best = {"center": home, "radius": safe}
 	return best
+
+
+## Hat die Insel noch Eis (Kern oder ein nicht abgebrochenes Segment)?
+func _island_has_ice(index: int) -> bool:
+	if islands[index]["core"] > islands[index]["hole"]:
+		return true
+	for s in segments:
+		if s["island"] == index and s["state"] != 2:
+			return true
+	return false
 
 
 func _ring_middle(island: Dictionary) -> float:
@@ -221,11 +334,19 @@ func _draw() -> void:
 	for s in segments:
 		if s["state"] == 2:
 			continue
-		var poly := _segment_polygon(s)
 		var col := ICE_COLOR
 		if s["state"] == 1:
 			var blink := 0.5 + 0.5 * sin(_time * 14.0)
 			col = ICE_COLOR.lerp(Color(0.65, 0.8, 0.92), blink)
+		if s.get("single", false) and s["inner"] <= 0.0:
+			# Ganze Insel als Kreis (Treibeis) – kein Polygon
+			var center: Vector2 = islands[s["island"]]["center"]
+			draw_circle(center, s["outer"], col)
+			draw_arc(center, s["outer"], 0, TAU, 64, ICE_EDGE, 1.5)
+			if s["state"] == 1:
+				_draw_cracks(s)
+			continue
+		var poly := _segment_polygon(s)
 		draw_colored_polygon(poly, col)
 		draw_polyline(poly + PackedVector2Array([poly[0]]), ICE_EDGE, 1.5)
 		if s["state"] == 1:
