@@ -395,6 +395,20 @@ func clear_powerups() -> void:
 	megaphone = false
 
 
+## Host: sofort an einen Ort setzen, Tempo null (z. B. Startaufstellung oder
+## Zielscholle im Rennen). Der Physik-Zustand wird direkt gesetzt, sonst
+## überschreibt die Physik-Engine die neue Position wieder.
+func place_at(pos: Vector2, new_facing: float) -> void:
+	position = pos
+	facing = new_facing
+	_target_position = pos
+	_target_facing = new_facing
+	linear_velocity = Vector2.ZERO
+	var body := get_rid()
+	PhysicsServer2D.body_set_state(body, PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, pos))
+	PhysicsServer2D.body_set_state(body, PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.ZERO)
+
+
 ## Host: Das Walross ist ins Wasser gefallen.
 func fall_into_water() -> void:
 	knock_out()
