@@ -23,6 +23,8 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 11. [Projektaufbau](#11-projektaufbau)
 12. [Einen neuen Spielmodus hinzufügen](#12-einen-neuen-spielmodus-hinzufügen)
 13. [Hilfe, es geht nicht!](#13-hilfe-es-geht-nicht)
+14. [Texte und Stimme ändern](#14-texte-und-stimme-ändern)
+15. [Quellen und Lizenzen](#15-quellen-und-lizenzen)
 
 ---
 
@@ -122,6 +124,8 @@ Wer als **letztes Walross noch auf der Scholle** ist, gewinnt die Runde. Wer zue
 
 **Geister-Möwen:** Wer rausfliegt, ist nicht raus – er fliegt als Möwe weiter (**WASD**) und kann alle 10 Sekunden mit der **Leertaste** einen Fisch fallen lassen. Wer drauftritt, rutscht aus.
 
+**Der Ansager** ruft die großen Momente aus – auf allen PCs gesprochen und oben im Bild: **Doppel-Platsch!** (zwei Walrosse fallen binnen einer Sekunde), **Schollenbruch!** (erster Riss der Runde), **Urschrei!** (Battle Cry der höchsten Stufe), **Letztes Walross!** (Runde endet mit einem Überlebenden) und **Sudden Death!**. Damit er nicht nervt, spricht er nur einen Ruf zur Zeit; was zu lange warten müsste, entfällt.
+
 **Punkte:** 3 für den Rundensieg, 1 für jedes Walross, das du zuletzt berührt hast (in den letzten 6 Sekunden), bevor es ins Wasser fiel.
 
 ## 7. Mit mehreren Instanzen auf einem PC testen
@@ -159,6 +163,8 @@ Mit `--headless` vor dem `--` laufen Instanzen ganz ohne Fenster (z. B. als Bots
 ```bat
 rem Schrei-Erkennung
 %GODOT% --headless --path . -s res://tests/test_mikrofon.gd
+rem Ansager: Warteschlange, Sperrzeiten, alle Rufe im Modus Eisscholle
+%GODOT% --headless --path . -s res://tests/test_ansager.gd
 rem Extras: Skin, Stimme, Foto, Speichern, Verteilen, Farbwünsche
 %GODOT% --headless --path . -s res://tests/test_extras.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
@@ -257,6 +263,8 @@ core/                 Gemeinsamer Kern (für alle Spielmodi)
   extras/face_photo.gd  Foto laden, zuschneiden, prüfen, als Textur bereitstellen
   stats.gd            Statistik (Autoload „Stats“)
   sfx.gd              Soundeffekte (Autoload „Sfx“)
+  announcer.gd        Ansager- und Erzählerstimme mit Untertiteln (Autoload „Announcer“)
+  music.gd            Musik (Autoload „Music“)
   settings.gd         Persönliche Einstellungen (Autoload „Settings“)
   mode_registry.gd    Liste der Spielmodi aus config/ (Autoload „ModeRegistry“)
   match/              Match-Ablauf, Spielmodus-Schnittstelle, HUD
@@ -266,9 +274,12 @@ modes/
   eisscholle/         Spielmodus „Eisscholle“
 ui/                   Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“
 assets/sounds/        Sounds
+assets/voice/         Gesprochene Texte (erzeugt von tools/stimme_erzeugen.py)
+assets/music/         Musik (erzeugt von tools/musik.py)
 config/spielmodi.cfg  Einstellungen pro Spielmodus
+config/stimme.cfg     Alle gesprochenen Texte (Untertitel + Vorlage für die Stimme)
 tests/                Automatische Tests und Lasttest
-tools/                Hilfsskripte (z. B. Sounds erzeugen)
+tools/                Hilfsskripte (Sounds, Stimme und Musik erzeugen)
 ```
 
 **Wie das Netzwerk funktioniert (kurz):** Der Host ist der Chef. Nur er rechnet die Physik. Die anderen PCs schicken ihm 60-mal pro Sekunde ihre Tasten (und Battle Cries), er schickt 60-mal pro Sekunde zurück, wo alle Walrosse sind. Dadurch sehen alle dasselbe und niemand kann schummeln.
@@ -302,6 +313,7 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 | `begin_round()` | Host, nach dem Countdown | Steuerung an, los |
 | `round_finished.emit(sieger)` | Host | Runde ist vorbei |
 | `points_awarded.emit(id, punkte, grund)` | Host, jederzeit | Punkte vergeben |
+| `callout.emit(key)` | Host, jederzeit | Ansager-Ruf bei allen, z. B. `"doppel_platsch"` (Schlüssel aus `config/stimme.cfg`) |
 | `end_round()` | Host | aufräumen |
 | `is_match_over(...)` | Host | optional: eigene Regel fürs Matchende |
 
@@ -320,4 +332,47 @@ Die Walrosse bringt man mit dem fertigen Baustein `core/walrus/walrus_herd.gd` (
 | Brüllen wird nicht erkannt | In der Lobby das richtige Mikrofon wählen und den Brüll-Test wiederholen. Bei Push-to-Roar: E halten! |
 | Brüllen wird ständig erkannt | Brüll-Test wiederholen und dabei beim „normal sprechen“ ruhig etwas lauter sprechen. Oder Push-to-Roar einschalten. |
 | Kein Ton | Lautstärke des Systems prüfen. Sounds liegen in `assets/sounds/`. |
+| Der Ansager löst mein Mikrofon aus | Über Lautsprecher hört das Mikro den Ansager (wie alle Effekte). Headset benutzen, den Brüll-Test wiederholen oder Push-to-Roar einschalten (Abschnitt 5). |
 | Fehlermeldungen sehen | Die `…_console.exe` von Godot verwenden, oder im Editor unten das Fenster **Ausgabe** öffnen. |
+
+## 14. Texte und Stimme ändern
+
+Alles, was im Spiel gesprochen wird (Intro, Ansager, Siegerehrung), steht in **`config/stimme.cfg`**. Dieselbe Datei liefert die Untertitel im Spiel und die Vorlage für die Sprachausgabe. Zu jedem Schlüssel gehört eine Audiodatei `assets/voice/<schlüssel>.wav` (oder `.ogg`, geht vor). Fehlt sie, erscheint im Spiel nur der Text.
+
+Die Stimme erzeugt **Piper** (Text-zu-Sprache, läuft offline) mit der deutschen Stimme **de_DE-thorsten-high**. Werkzeug und Stimmmodell (gut 100 MB) liegen außerhalb des Projekts in `~/.cache/walross-piper` und kommen nicht ins Repo. Einmalig einrichten (Python 3 nötig; unter Linux `venv/bin/python` statt `venv\Scripts\python`):
+
+```bat
+python -m venv %USERPROFILE%\.cache\walross-piper\venv
+%USERPROFILE%\.cache\walross-piper\venv\Scripts\python -m pip install piper-tts==1.8.0
+%USERPROFILE%\.cache\walross-piper\venv\Scripts\python -m piper.download_voices de_DE-thorsten-high --data-dir %USERPROFILE%\.cache\walross-piper
+```
+
+Dann im Projektordner:
+
+```bat
+rem alle Texte neu einsprechen
+python tools\stimme_erzeugen.py
+rem nur einen Text neu (nach einer Änderung in stimme.cfg)
+python tools\stimme_erzeugen.py --nur urschrei
+rem prüfen, ob zu jedem Text eine Audiodatei da ist (ohne Piper)
+python tools\stimme_erzeugen.py --pruefen
+```
+
+Danach Godot einmal öffnen (oder `%GODOT% --headless --path . --import`), damit die neuen Dateien eingelesen werden, und die `.wav`- und `.import`-Dateien mit einchecken.
+
+- **Betonung falsch?** Im Abschnitt `[aussprache]` denselben Schlüssel mit einer Lautschrift-Hilfe eintragen, z. B. `sudden_death="Sadden Dess!"`. Das ändert nur den gesprochenen Text, der Untertitel bleibt.
+- **Klang:** Das Skript normalisiert den Pegel und senkt die Abtastrate im WAV-Kopf um rund 8 % – die Stimme klingt dadurch tiefer und getragener. Ansager-Rufe werden schneller gesprochen als die Erzählung.
+- **Eigene Aufnahme statt Piper:** einfach eine `.wav`/`.ogg` mit dem Schlüssel als Namen nach `assets/voice/` legen.
+- **Neuer Ruf:** Schlüssel in `[ansager]` eintragen, Stimme erzeugen, im Modus `callout.emit("schlüssel")` aufrufen (Abschnitt 12).
+
+**Musik:** `python tools/musik.py` erzeugt `assets/music/intro.wav` (45 s) und `assets/music/siegerehrung.wav` (30 s, Schleife) – rein synthetisch, ohne Zusatzpakete. Ein schöneres Stück einfach als `assets/music/intro.ogg` bzw. `siegerehrung.ogg` ablegen (geht vor) und die Quelle unten ergänzen. Die Musik läuft 10 dB leiser als die Stimme; beides folgt der Effekt-Lautstärke.
+
+## 15. Quellen und Lizenzen
+
+| Was | Quelle | Lizenz |
+| --- | --- | --- |
+| Sprachausgabe-Werkzeug | Piper, <https://github.com/OHF-Voice/piper1-gpl> (Paket `piper-tts` 1.8.0; Nachfolger von rhasspy/piper) | GPL-3.0 – nur zum Erzeugen benutzt, nicht Teil des Spiels |
+| Stimme | `de_DE-thorsten-high`, <https://huggingface.co/rhasspy/piper-voices/tree/main/de/de_DE/thorsten/high>; Datensatz Thorsten-Voice von Thorsten Müller, <https://github.com/thorstenMueller/Thorsten-Voice> | Datensatz laut Modellkarte CC0 |
+| Gesprochene Texte (`assets/voice/`) | mit dieser Stimme aus `config/stimme.cfg` erzeugt | Teil des Projekts |
+| Musik (`assets/music/`) | `tools/musik.py`, synthetisch | Teil des Projekts |
+| Soundeffekte (`assets/sounds/`) | `tools/platzhalter_sounds.py`, synthetisch | Teil des Projekts |
