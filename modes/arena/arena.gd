@@ -9,6 +9,10 @@ extends GameMode
 ##  60 s   Frostring: ein Kreis schrumpft in 45 s auf null, außerhalb kostet
 ##         es Leben – so endet jede Runde
 ##
+## Brüll-Super (arena_roar.gd): E halten oder ins Mikro brüllen lädt, wer
+## lädt, steht still und nimmt mehr Schaden; Loslassen löst eine Schallwelle
+## aus. Der normale Battle Cry (Druckwelle der Herde) ruht hier.
+##
 ## Punkte: Rundensieg + je ein Punkt pro Abschuss.
 ## Aller Schaden läuft durch deal_damage(). Das Rundenende prüft
 ## _check_round_over() einmal am Ende des Ticks – fallen zwei im selben Tick,
@@ -21,6 +25,10 @@ extends GameMode
 const STATE_SEND_INTERVAL := 0.05
 ## Kamera: so viel Rand um das Spielfeld (Pixel)
 const CAMERA_MARGIN := 70.0
+## Bots brüllen nur, wenn kein Gegner näher steht (Pixel) …
+const BOT_ROAR_DISTANCE := 300.0
+## … und dann mit dieser Wahrscheinlichkeit pro Tick
+const BOT_ROAR_CHANCE := 0.01
 
 ## Sekunden seit Rundenbeginn
 var elapsed := 0.0
@@ -41,9 +49,12 @@ var _round_token := 0
 var _gone: Dictionary = {}
 ## Client: Uhr am Rundenende angehalten – späte Zeit-Pakete verwerfen
 var _clock_stopped := false
+## Bots: Peer-ID → { "until": Rundenzeit, "strength": Brüllstärke }
+var _bot_roars: Dictionary = {}
 
 @onready var map: ArenaMap = $Karte
 @onready var weapons: ArenaWeapons = $Waffen
+@onready var roar: ArenaRoar = $Bruellen
 @onready var camera: Camera2D = $Kamera
 
 
@@ -52,12 +63,22 @@ func setup_mode() -> void:
 	herd.splash_on_death = false # kein Wasser in der Arena
 	herd.bot_home = _bot_home
 	herd.bot_extra = _bot_extra
+	# Gehaltenes Brüllen statt Einzelschrei: der Brüll-Super ersetzt den
+	# Battle Cry der Herde (in _exit_tree wieder aus)
+	herd.battle_cry_enabled = false
+	InputSync.hold_roar = true
 	weapons.arena = self
+	roar.arena = self
 	map.build(player_ids.size(), float(get_setting("breite_basis", 1100.0)),
 		float(get_setting("breite_pro_spieler", 60.0)))
 	_reset_health()
 	get_viewport().size_changed.connect(_fit_camera)
 	_fit_camera()
+
+
+func _exit_tree() -> void:
+	# Der nächste Modus (z. B. die Eisscholle) bekommt wieder Einzelschreie
+	InputSync.hold_roar = false
 
 
 ## Kamera steht fest und zeigt die ganze Arena.
@@ -136,6 +157,8 @@ func get_status_text() -> String:
 		text += "\nLeben: %d" % ceili(health.get(me.peer_id, max_health()))
 	elif me:
 		text += "\nAusgeschieden – du schaust zu."
+	if me and me.alive and roar.is_charging(me.peer_id):
+		text += "  ·  BRÜLLEN %d %% – verwundbar!" % roundi(roar.get_charge(me.peer_id) * 100.0)
 	return text
 
 
@@ -148,8 +171,14 @@ func get_abilities() -> Array[Dictionary]:
 		{"key": "sprint", "label": "Sprint [Leertaste]", "ready": flags & Walrus.FLAG_SPRINT_READY != 0},
 		{"key": "tusk", "label": "Hieb [F]", "ready": flags & Walrus.FLAG_TUSK_READY != 0},
 		{"key": "anchor", "label": "Anker [Shift]", "ready": flags & Walrus.FLAG_ANCHOR_READY != 0},
-		{"key": "cry", "label": "Battle Cry [E / Mikro]", "ready": flags & Walrus.FLAG_CRY_READY != 0},
+		{"key": "cry", "label": "Brüll-Super [E / Mikro]", "ready": flags & Walrus.FLAG_CRY_READY != 0},
 	]
+
+
+## HUD-Balken: eigene Super-Ladung, solange geladen wird.
+func get_charge() -> float:
+	var charge := roar.get_charge(Network.my_id()) if roar else 0.0
+	return charge if charge > 0.0 else -1.0
 
 
 func get_stat_columns() -> Array:
@@ -177,6 +206,7 @@ func _physics_process(delta: float) -> void:
 func tick(delta: float) -> void:
 	elapsed += delta
 	_update_frost(delta)
+	roar.tick(delta)
 	_update_weapons(delta)
 	_check_round_over()
 	_send_state(delta)
@@ -227,9 +257,12 @@ func _update_weapons(delta: float) -> void:
 ## Host: Schaden zufügen. Kappt am Restleben, zählt „schaden“ (nur an
 ## Gegnern) und merkt den Abschuss. from_id = Verursacher (0 = niemand, z. B.
 ## Frost; wer gegangen ist, zählt als 0). Im Nachlauf gibt es keinen Schaden.
+## Wer gerade den Brüll-Super lädt, nimmt super_verwundbar-fachen Schaden.
 func deal_damage(target: Walrus, amount: float, from_id: int, reason: String) -> void:
 	if not _running or _finishing or target == null or not target.alive or amount <= 0.0:
 		return
+	if roar.is_charging(target.peer_id):
+		amount *= float(get_setting("super_verwundbar", 1.5))
 	if _gone.has(from_id) or not player_ids.has(from_id):
 		from_id = 0
 	var current: float = health.get(target.peer_id, max_health())
@@ -276,7 +309,7 @@ func _check_round_over() -> void:
 	round_finished.emit(winner)
 
 
-## Host → Clients: Zeit und Leben (20× pro Sekunde).
+## Host → Clients: Zeit, Leben und Super-Ladung (20× pro Sekunde).
 func _send_state(delta: float) -> void:
 	_send_timer -= delta
 	if _send_timer > 0.0 or not Network.is_online():
@@ -285,7 +318,7 @@ func _send_state(delta: float) -> void:
 	var data := PackedFloat32Array()
 	for id in player_ids:
 		data.append(health.get(id, 0.0))
-	_mode_state.rpc(elapsed, data)
+	_mode_state.rpc(elapsed, data, roar.get_charges(player_ids))
 
 
 ## Host: Schuss an alle verteilen (von ArenaWeapons).
@@ -323,7 +356,23 @@ func _bot_extra(w: Walrus, input: Dictionary) -> Dictionary:
 	result["aim"] = target.position
 	result["fire"] = w.position.distance_to(target.position) < 500.0 \
 		and not map.hits_wall(w.position, target.position, weapons.shot_radius())
+	result["roar"] = _bot_roar(w, w.position.distance_to(target.position))
+	result["roar_db"] = 0.0
 	return result
+
+
+## Bots brüllen 2–4 s (mit zufälliger Stärke), wenn niemand unter 300 px
+## steht und der Super bereit ist. Liefert die Brüllstärke.
+func _bot_roar(w: Walrus, nearest: float) -> float:
+	var st: Dictionary = _bot_roars.get(w.peer_id, {})
+	if st.get("until", -1.0) > elapsed:
+		return st["strength"]
+	var ready := w.flags & Walrus.FLAG_CRY_READY != 0 if not multiplayer.is_server() else w.cry_cd <= 0.0
+	if ready and nearest > BOT_ROAR_DISTANCE and randf() < BOT_ROAR_CHANCE:
+		st = {"until": elapsed + randf_range(2.0, 4.0), "strength": randf_range(0.4, 1.0)}
+		_bot_roars[w.peer_id] = st
+		return st["strength"]
+	return 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -340,6 +389,8 @@ func _reset_round(new_round_number: int) -> void:
 	_clock_stopped = new_round_number == 0
 	_reset_health()
 	weapons.reset()
+	roar.reset()
+	_bot_roars.clear()
 	Engine.time_scale = 1.0
 	if new_round_number > 0:
 		round_number = new_round_number
@@ -386,10 +437,11 @@ func _finish_round(end_elapsed: float, winner_id: int) -> void:
 
 
 @rpc("authority", "unreliable_ordered")
-func _mode_state(new_elapsed: float, health_data: PackedFloat32Array) -> void:
+func _mode_state(new_elapsed: float, health_data: PackedFloat32Array, charge_data: PackedFloat32Array) -> void:
 	if _clock_stopped:
 		return # Paket kam nach dem Rundenende an
 	elapsed = new_elapsed
 	_running = true # ab jetzt zählt der Client die Zeit selbst weiter
 	for i in mini(health_data.size(), player_ids.size()):
 		health[player_ids[i]] = health_data[i]
+	roar.set_charges(player_ids, charge_data)

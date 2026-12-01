@@ -1,6 +1,7 @@
 class_name ArenaWeapons
 extends Node2D
 ## Waffen der Battle-Cry-Arena. Paket 1: die Fisch-Kanone.
+## Die Schallwelle des Brüll-Supers (arena_roar.gd) löscht gegnerische Schüsse.
 ##
 ## Host: try_fire() erzeugt Schüsse, tick() bewegt sie und prüft Treffer.
 ## Je Tick wird die ganze Strecke geprüft (nicht nur der Endpunkt), gegen
@@ -93,6 +94,18 @@ func tick(delta: float) -> void:
 			arena.remove_shot(id, hit_pos, victim != null)
 		elif shot["age"] >= limit:
 			arena.remove_shot(id, to, false)
+
+
+## Host: Schüsse anderer Schützen im Umkreis löschen (Schallwelle des
+## Brüll-Supers). Gibt die Zahl der gelöschten Schüsse zurück.
+func clear_shots_near(center: Vector2, radius: float, owner_id: int) -> int:
+	var count := 0
+	for id in shots.keys():
+		var shot: Dictionary = shots[id]
+		if shot["owner"] != owner_id and shot["pos"].distance_to(center) <= radius:
+			arena.remove_shot(id, shot["pos"], false)
+			count += 1
+	return count
 
 
 ## Erster Kontakt der Strecke a → b mit dem Kreis (Mitte c, Radius r) als

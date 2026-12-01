@@ -100,11 +100,14 @@ Am Schluss stehen Podest und alle Preise gemeinsam auf dem Schirm. Der Host brin
 | Vollbild | **F11** | an/aus | – |
 | Intro überspringen | **beliebige Taste** (außer F11) oder Mausklick | direkt ins Hauptmenü | – |
 | Fisch-Kanone (nur Arena) | **linke Maustaste** halten, zielen mit der **Maus** | Fisch-Schuss zum Mauszeiger | 0,35 s |
+| Brüll-Super (nur Arena, statt Battle Cry) | **E** halten oder ins **Mikrofon** brüllen, loslassen | Lädt auf – je lauter und länger, desto schneller; Schallwelle in drei Stufen | 6 s |
 | Match verlassen | **Esc** zweimal | | – |
 
 **Battle Cry per Taste:** E halten lädt auf, Loslassen brüllt. Kurz = Grunzen, länger = Brüllen, ganz lang (ca. 1 s) = **Urschrei**.
 
 Wer brüllt, steht 0,5 s still. Brüllen zwei gleichzeitig, heben sich die Schreie teilweise auf.
+
+**Brüll-Super (Arena):** Dort ist Brüllen kein einzelner Schrei, sondern wird gehalten – Details in Abschnitt 6b.
 
 ## 5. Mikrofon & Brüll-Test
 
@@ -181,12 +184,24 @@ Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung
 - **Fisch-Kanone:** **Linke Maustaste** halten – alle 0,35 s fliegt ein Fisch (10 Schaden, kleiner Stoß, Reichweite 870 Pixel). Fische fliegen nicht durch Eisblöcke, und man trifft sich nie selbst. Beim Ausrutschen, Ankern und Brüllen schießt man nicht.
 - **Eis:** In der Arena ist das Eis griffig – die Walrosse sind flinker und rutschen kaum.
 - **Frostring:** Ab **Sekunde 60** zieht sich ein Frostkreis um die Mitte zusammen; nach 45 Sekunden (Sekunde 105) ist die sichere Zone weg. Außerhalb kostet es **8 Leben pro Sekunde**. So endet jede Runde.
-- **Battle Cry, Hieb, Anker** funktionieren wie auf der Eisscholle (die Druckwelle schubst, macht aber keinen Schaden).
+- **Brüll-Super** (statt des normalen Battle Cry): **E halten** oder ins **Mikrofon brüllen** lädt einen Super auf – je **lauter und länger**, desto schneller. Bei Urschrei-Lautstärke ist er nach 2,5 s voll, per Taste E nach gut 3,5 s, beim leisen Grunzen nach rund 6 s. Ein wachsender Ring um das Walross zeigt allen die Ladung (weiß → gelb → rot), unten im HUD läuft der eigene Balken.
+  - **Wer lädt, ist verwundbar:** Er steht still, kann nicht schießen und nimmt **1,5-fachen Schaden**. Kurzes Luftholen (bis 0,25 s) unterbricht nicht; wer bei 100 % weiterbrüllt, bleibt verwundbar.
+  - **Loslassen** (oder verstummen) löst eine **Schallwelle** aus. Sie geht durch Eisblöcke und fegt gegnerische Fische weg:
+
+    | Stufe | ab Ladung | Radius | Schaden | Stoß |
+    | --- | --- | --- | --- | --- |
+    | 1 Grunzen | 35 % | 180 | 20 | 300 |
+    | 2 Brüllen | 70 % | 280 | 40 | 480 |
+    | 3 Urschrei | 100 % | 420 | 65 | 700 |
+
+  - Danach **6 s Pause**. Unter 35 % verpufft die Ladung (1 s Pause), Ausrutschen bricht das Laden ab. Nach einer Pause zählt erst **neues** Brüllen – einmal kurz still sein.
+  - Beim Mikrofon zählt nur die Lautstärke als Zahl (wie beim Battle Cry geht kein Ton übers Netz). Push-to-Roar gilt auch hier.
+- **Hieb, Anker** funktionieren wie auf der Eisscholle.
 - **Ende:** Nach dem letzten Abschuss läuft die Runde noch 1 Sekunde weiter (ohne Schaden), dann kommt der Punktestand. Fallen die letzten beiden im selben Moment, ist es ein Unentschieden.
 
 **Punkte:** 3 für den Rundensieg, 1 für jeden Abschuss (wer den letzten Treffer setzt). Am Matchende zeigt die Statistik **Abschüsse** und **Schaden**. Siege und Punkte zählen wie gewohnt zur Abend-Wertung.
 
-Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
+Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Brüll-Super, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
 
 ## 7. Mit mehreren Instanzen auf einem PC testen
 
@@ -225,7 +240,7 @@ Mit irgendeinem Test-Argument oder mit `--headless` startet das Spiel ohne Intro
 **Automatische Tests:**
 
 ```bat
-rem Schrei-Erkennung
+rem Schrei-Erkennung, Brüllstärke für den Brüll-Super (Schwelle, Push-to-Roar, ohne Brüll-Test)
 %GODOT% --headless --path . -s res://tests/test_mikrofon.gd
 rem Ansager: Warteschlange, Sperrzeiten, alle Rufe im Modus Eisscholle
 %GODOT% --headless --path . -s res://tests/test_ansager.gd
@@ -243,7 +258,8 @@ rem Zufallsevents: Schalter, Takt 16–24 s, Orca/Schneesturm/Robben auf allen S
 %GODOT% --headless --path . -s res://tests/test_ereignisse.gd
 rem Power-ups: Schalter, Auslegen auf allen Schollen, Einsammeln, alle vier Wirkungen, Ablauf nach 8 s
 %GODOT% --headless --path . -s res://tests/test_powerups.gd
-rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reichweite), Abschuss, Doppel-K.-o., Frostring, Bots, Zielen
+rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reichweite), Abschuss, Doppel-K.-o., Frostring, Bots, Zielen,
+rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle)
 %GODOT% --headless --path . -s res://tests/test_arena.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
@@ -316,7 +332,7 @@ sudo ufw allow 24680:24681/udp
 
 ## 10. Einstellungen anpassen
 
-**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost und Fisch-Kanone …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
+**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone und Brüll-Super …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
 **Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`, `powerups=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
@@ -368,7 +384,8 @@ modes/
   arena/              Spielmodus „Battle-Cry-Arena“
     arena_map.gd      Karte (16:9, Eisblöcke, Wände, Startplätze)
     arena_weapons.gd  Fisch-Kanone (Schüsse, Treffer)
-    arena_overlay.gd  Lebensbalken, Frostring, Fadenkreuz
+    arena_roar.gd     Brüll-Super (Laden, Verwundbarkeit, Schallwelle)
+    arena_overlay.gd  Lebensbalken, Frostring, Ladering, Fadenkreuz
 ui/                   Intro (Startszene), Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“,
                       Siegerehrung (award_ceremony), Spieler-Porträt (player_portrait.gd)
 assets/titelbild.png  Titelbild (Intro, Hauptmenü, Programmsymbol)
@@ -424,6 +441,8 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 | `get_stat_columns()` | alle PCs | optional: eigene Spalten der Statistik am Matchende, z. B. `[["Abschüsse", "abschuesse"]]` |
 
 **Bausteine für Shooter-Modi:** Jede Eingabe enthält `aim` (Zielpunkt der Maus in Weltkoordinaten) und `fire` (linke Maustaste) – immer mit `input.get("fire", false)` lesen, Bots liefern sie nicht unbedingt. Mit `walrus.face_aim = true` schaut das Walross zum Zielpunkt, `walrus.knock_out()` lässt es ohne Wasser ausscheiden, `herd.splash_on_death = false` schaltet den Platscher dabei ab und `herd.bot_extra` ergänzt die Bot-Eingabe (z. B. Zielen). Vorbild: `modes/arena/`.
+
+**Gehaltenes Brüllen:** Mit `InputSync.hold_roar = true` (in `setup_mode`, in `_exit_tree` wieder `false`) enthält jede Eingabe `roar` (Brüllstärke 0..1: Taste E = 0,7, Mikrofon über `Mic.roar_strength()` 0,4 … 1,0) und `roar_db` (Pegel, 0 = Taste); einzelne Battle-Cry-Ereignisse ruhen dann. `herd.battle_cry_enabled = false` schaltet die Druckwelle der Herde ab.
 
 Die Walrosse bringt man mit dem fertigen Baustein `core/walrus/walrus_herd.gd` (Knoten *WalrusHerd*) ins Spiel – siehe `modes/eisscholle/eisscholle.tscn`.
 
