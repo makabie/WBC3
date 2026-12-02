@@ -121,3 +121,6 @@ save("feuer", mix(noise(0.5, 0.05, 0.4, 0.25),
                   tone(lambda t: 120 + t * 60, 0.5, saw, 0.05, 0.3, vibrato=0.1)))  # Fauchen der scharfen Pizza
 save("blubbern", sum((tone(lambda t, f=f: f + t * 300, 0.1, math.sin, 0.01, 0.07) + [0.0] * 800
                       for f in (180, 240, 210)), []))  # Blubbern der Wasserpfeife
+# Rennen: Schrei-Bremse
+save("bremse", mix(noise(0.35, 0.002, 0.3, 0.3),
+                   tone(lambda t: 700 - t * 1500, 0.35, saw, 0.002, 0.25)))  # „Fwuuuu“: Schallwelle bremst ab

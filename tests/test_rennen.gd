@@ -1,7 +1,8 @@
 extends SceneTree
 ## Automatischer Test des Bauchrutsch-Rennens (Paket 1: Strecke, Startplätze,
 ## Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bots) und der
-## Kern-Haken place_at() und bot_driver.
+## Kern-Haken place_at() und bot_driver. Paket 2: Schrei-Bremse (Haken
+## cry_effect / cry_radius, Walrus.brake(), roar_slows).
 ## Start: Godot_console.exe --headless --path . -s res://tests/test_rennen.gd
 ##
 ## Der Modus läuft ohne Netzwerk (Host = dieser PC). Die Uhr wird von Hand
@@ -34,6 +35,12 @@ func _initialize() -> void:
 	_test_bot_driver_hook()
 	await _test_walls()
 	await _test_bot_race()
+	_test_cry_hooks_default()
+	_test_walrus_brake()
+	_test_cry_brake()
+	_test_cry_strongest_and_counter()
+	_test_cry_lapped_and_finished()
+	await _test_brake_physics()
 
 	root.get_node("Network").players = {}
 	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
@@ -579,6 +586,154 @@ func _test_bot_race() -> void:
 	_check(mode.elapsed < 120.0, "… innerhalb von 120 s Spielzeit (%.1f s)" % mode.elapsed)
 	_check(mode.progress.any_finished(), "Mindestens ein Bot ist im Ziel")
 	_check(rec["points"].size() >= 1 and rec["points"][0][1] == 5, "Der Erste bekommt 5 Punkte")
+	_done(mode)
+
+
+# ---------------------------------------------------------------------------
+# Paket 2: Schrei-Bremse
+# ---------------------------------------------------------------------------
+
+## Rennen mit 4 Walrossen: 1 = Schreier bei Weg 1000, 2 = 150 davor,
+## 3 = 300 davor, 4 = 100 dahinter.
+func _cry_mode() -> Node:
+	var mode := _make_mode(4)
+	_drive_to(mode, 1, 1000.0)
+	_drive_to(mode, 2, 1150.0)
+	_drive_to(mode, 3, 1300.0)
+	_drive_to(mode, 4, 900.0)
+	return mode
+
+
+## Schrei von `id` auslösen und auswerten (ohne die 0,15 s Wartezeit), dann
+## einen Tick, damit der Modus die Treffer anwendet.
+func _cry(mode: Node, id: int, level: int) -> void:
+	_walrus(mode, id).cry_cd = 0.0
+	mode.herd._on_battle_cry_requested(id, level, 0.0)
+	mode.herd._pending_since = -10.0
+	mode.herd._resolve_cries()
+	mode.tick(STEP)
+
+
+func _test_cry_hooks_default() -> void:
+	print("Haken cry_effect / cry_radius")
+	var herd: Node = load("res://core/walrus/walrus_herd.gd").new()
+	_check(not herd.cry_effect.is_valid(), "Standard: kein cry_effect (Druckwelle wie bisher)")
+	_check(herd.cry_radius == herd.CRY_RADIUS, "Standard: cry_radius = CRY_RADIUS")
+	herd.free()
+	var mode := _make_mode(2)
+	_check(mode.herd.cry_effect.is_valid() and mode.herd.cry_radius[0] == 220.0 and mode.herd.cry_radius[2] == 450.0,
+		"Rennen setzt Haken und Reichweiten aus der Config")
+	var w: Node = _walrus(mode, 1)
+	_check(not w.roar_slows and w.cry_cooldown == 6.0, "Rennen: Brüllen kostet kein Tempo, Abklingzeit 6 s")
+	_done(mode)
+
+
+func _test_walrus_brake() -> void:
+	print("Walrus.brake()")
+	var mode := _make_mode(2)
+	var w: Node = _walrus(mode, 1)
+	w.linear_velocity = Vector2(300, 0)
+	w.brake(1.0, 0.5)
+	_check(is_equal_approx(w.linear_velocity.x, 150.0), "Tempo sinkt einmal um den Faktor")
+	_check(w.slow_time == 1.0 and w.slow_factor == 0.5, "Zeit und Faktor gesetzt")
+	_check(w.get_flags() & w.FLAG_BRAKED != 0, "FLAG_BRAKED geht im Schnappschuss mit")
+	_check(w.FLAG_BRAKED == 8192, "FLAG_BRAKED ist 8192 (Power-ups belegen 1024–4096)")
+	w.brake(0.5, 0.8)
+	_check(w.slow_factor == 0.5 and w.slow_time == 1.0, "Laufende, stärkere Bremsung bleibt")
+	w.slow_time = 0.0
+	_check(w.get_flags() & w.FLAG_BRAKED == 0, "Ohne Restzeit kein Flag")
+	w.linear_velocity = Vector2(300, 0)
+	w.start_roar()
+	_check(w.linear_velocity.x == 300.0, "roar_slows aus: Brüllen kostet kein Tempo")
+	w.roar_slows = true
+	w.start_roar()
+	_check(is_equal_approx(w.linear_velocity.x, 60.0), "roar_slows an: Tempo ×0,2 wie bisher")
+	w.alive = false
+	w.slow_time = 0.0
+	w.brake(1.0, 0.5)
+	_check(w.slow_time == 0.0, "Wer ausgeschieden ist, wird nicht gebremst")
+	_done(mode)
+
+
+func _test_cry_brake() -> void:
+	print("Schrei bremst die Vorderen")
+	var mode := _cry_mode()
+	var w1: Node = _walrus(mode, 1)
+	w1.linear_velocity = Vector2(100, 0)
+	_cry(mode, 1, 1)
+	var w2: Node = _walrus(mode, 2)
+	_check(is_equal_approx(w2.slow_time, 0.8) and is_equal_approx(w2.slow_factor, 0.7), "Grunzen: 150 davor, 0,8 s, ×0,7")
+	_check(_walrus(mode, 3).slow_time == 0.0, "300 davor: außer Reichweite (220)")
+	_check(_walrus(mode, 4).slow_time == 0.0, "Dahinter: nichts")
+	_check(w1.slow_time == 0.0 and w1.linear_velocity.x == 100.0, "Der Schreier verliert kein Tempo und wird nicht gebremst")
+	_check(w1.cry_cd == 6.0, "Abklingzeit 6 s")
+	_cry(mode, 1, 3)
+	_check(is_equal_approx(w2.slow_time, 0.8), "Immun nach der Bremsung: der Urschrei wirkt nicht erneut")
+	var w3: Node = _walrus(mode, 3)
+	_check(is_equal_approx(w3.slow_time, 2.0) and is_equal_approx(w3.slow_factor, 0.4), "Urschrei: 300 davor, 2,0 s, ×0,4")
+	mode.tick(1.0)
+	w2.slow_time = 0.0
+	_cry(mode, 1, 2)
+	_check(w2.slow_time == 0.0, "Immunität hält über die Bremsdauer hinaus (2,5 s)")
+	mode.tick(3.0)
+	_cry(mode, 1, 2)
+	_check(is_equal_approx(w2.slow_time, 1.4) and is_equal_approx(w2.slow_factor, 0.55), "Danach wirkt der Schrei wieder")
+	_done(mode)
+
+
+func _test_cry_strongest_and_counter() -> void:
+	print("Stärkster Schrei und Gegenschrei")
+	var mode := _cry_mode()
+	var w2: Node = _walrus(mode, 2)
+	var w1: Node = _walrus(mode, 1)
+	mode._on_cry_effect(w1, w2, 1, 1.0)
+	mode._on_cry_effect(w1, w2, 3, 1.0)
+	mode._on_cry_effect(w1, w2, 2, 1.0)
+	mode.tick(STEP)
+	_check(is_equal_approx(w2.slow_factor, 0.4) and is_equal_approx(w2.slow_time, 2.0), "Gleichzeitig: der stärkste zählt")
+	var mode2 := _cry_mode()
+	mode2._on_cry_effect(_walrus(mode2, 1), _walrus(mode2, 2), 1, mode2.herd.CRY_COUNTER_FACTOR)
+	mode2.tick(STEP)
+	_check(is_equal_approx(_walrus(mode2, 2).slow_time, 0.8 * 0.35), "Wer selbst brüllt: nur 0,35-fache Dauer")
+	_done(mode2)
+	_done(mode)
+
+
+func _test_cry_lapped_and_finished() -> void:
+	print("Überrundete und Fertige")
+	var mode := _make_mode(3)
+	_drive_to(mode, 1, 1000.0)
+	_drive_to(mode, 2, mode.track.length + 1100.0)
+	_cry(mode, 1, 1)
+	_check(is_equal_approx(_walrus(mode, 2).slow_time, 0.8), "Überrundeter, der in Reichweite vor dem Schreier liegt, wird gebremst")
+	_drive_to(mode, 3, mode.track.length * 3.0 + 10.0)
+	_check(mode.progress.is_finished(3), "Walross 3 ist im Ziel")
+	_walrus(mode, 3).position = mode.track.point_at(1100.0)
+	_cry(mode, 1, 3)
+	_check(_walrus(mode, 3).slow_time == 0.0, "Wer im Ziel ist, wird nicht gebremst")
+	_done(mode)
+
+
+func _test_brake_physics() -> void:
+	print("Bremse in der Physik")
+	var mode := _make_mode(2, {}, true)
+	mode.set_physics_process(false)
+	var free: Node = _walrus(mode, 1)
+	var slowed: Node = _walrus(mode, 2)
+	var input := {"dir": Vector2.RIGHT, "sprint": false, "tusk": false, "anchor": false}
+	for id in [1, 2]:
+		root.get_node("InputSync").set_input(id, input.merged({}))
+	# Beide auf eine freie Gerade, weit auseinander
+	var s0: float = mode.track.project(free.position, -1.0)["s"]
+	free.place_at(mode.track.point_at(s0 - 100.0), 0.0)
+	slowed.place_at(mode.track.point_at(s0 - 100.0) + Vector2(0, 90), 0.0)
+	slowed.brake(10.0, 0.4)
+	for i in 40:
+		await physics_frame
+	var v_free: float = free.linear_velocity.length()
+	var v_slow: float = slowed.linear_velocity.length()
+	_check(v_slow < v_free * 0.7, "Gebremstes Walross bleibt deutlich langsamer (%.0f gegen %.0f)" % [v_slow, v_free])
+	_check(v_slow <= 320.0 * 0.4 + 15.0, "… und über dem gebremsten Höchsttempo (%.0f)" % v_slow)
 	_done(mode)
 
 
