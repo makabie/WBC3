@@ -802,7 +802,7 @@ func _test_bomb_input() -> void:
 	_check(got.get("trap") == true and got.get("grenade") == false, "Host entpackt trap")
 	input_sync.clear()
 	_check(InputMap.has_action("grenade") and InputMap.has_action("trap"), "Aktionen grenade und trap in der Input-Map")
-	_check(root.get_node("Network").PROTOCOL_VERSION == "0.13", "Protokollversion ist hochgezählt")
+	_check(root.get_node("Network").PROTOCOL_VERSION == "0.14", "Protokollversion ist hochgezählt")
 
 
 func _test_grenade_flight_and_blast() -> void:

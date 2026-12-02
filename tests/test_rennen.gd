@@ -2,7 +2,9 @@ extends SceneTree
 ## Automatischer Test des Bauchrutsch-Rennens (Paket 1: Strecke, Startplätze,
 ## Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bots) und der
 ## Kern-Haken place_at() und bot_driver. Paket 2: Schrei-Bremse (Haken
-## cry_effect / cry_radius, Walrus.brake(), roar_slows).
+## cry_effect / cry_radius, Walrus.brake(), roar_slows). Paket 3: Hindernisse
+## (Eisberge, Löcher, offene Kanten, Blankeis, Fischschwärme), Walrus.revive(),
+## drei Strecken mit Bauregeln, Zufall, Bot-Rennen je Strecke.
 ## Start: Godot_console.exe --headless --path . -s res://tests/test_rennen.gd
 ##
 ## Der Modus läuft ohne Netzwerk (Host = dieser PC). Die Uhr wird von Hand
@@ -41,6 +43,20 @@ func _initialize() -> void:
 	_test_cry_strongest_and_counter()
 	_test_cry_lapped_and_finished()
 	await _test_brake_physics()
+	_test_resolve()
+	_test_build_rules()
+	_test_hazard_data()
+	await _test_revive()
+	await _test_hole_fall_and_return()
+	await _test_edge_fall()
+	_test_fish_slip()
+	_test_ice_friction()
+	_test_hazards_off()
+	await _test_iceberg_bounce()
+	_test_zufall_rounds()
+	await _test_bot_race_track("robbenbucht")
+	await _test_bot_race_track("eisbergpass")
+	await _test_bot_race_track("gletscherring")
 
 	root.get_node("Network").players = {}
 	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
@@ -107,6 +123,13 @@ func _drive_to(mode: Node, id: int, dist: float) -> void:
 		mode.tick(STEP)
 
 
+## Walross auf die Mittellinie bei s setzen, ohne unterwegs durch Löcher zu
+## fahren (nur für Sprünge unter einer halben Streckenlänge).
+func _jump_to(mode: Node, id: int, s: float) -> void:
+	_walrus(mode, id).position = mode.track.point_at(s)
+	mode.progress.update(id, s)
+
+
 func _new_track() -> Node:
 	var track: Node = load("res://modes/rennen/race_track.gd").new()
 	track.build(load("res://modes/rennen/race_tracks.gd").get_def("gletscherring"))
@@ -124,9 +147,13 @@ func _test_registry() -> void:
 	_check(registry.get_mode_ids()[0] == "eisscholle", "Eisscholle bleibt der erste Modus (Standard)")
 	_check(ResourceLoader.exists(registry.get_scene_path("rennen")), "Szene des Rennens existiert")
 	var options: Array = registry.get_lobby_options("rennen")
-	_check(options.size() == 1 and options[0]["key"] == "umlaeufe"
+	_check(options.size() == 3 and options[0]["key"] == "umlaeufe"
 		and options[0]["werte"].keys() == ["2", "3", "5"], "Lobby-Option „Umläufe“: 2, 3, 5")
-	_check(registry.default_options("rennen") == {"umlaeufe": "3"}, "Standard: 3 Umläufe")
+	_check(options[1]["key"] == "strecke" and options[1]["werte"].keys() == ["gletscherring", "robbenbucht", "eisbergpass", "zufall"],
+		"Lobby-Option „Strecke“: drei Strecken und Zufall")
+	_check(options[2]["key"] == "hindernisse" and not options[2].has("werte"), "Lobby-Häkchen „Hindernisse“")
+	_check(registry.default_options("rennen") == {"umlaeufe": "3", "strecke": "gletscherring", "hindernisse": true},
+		"Standard: 3 Umläufe, Gletscherring, Hindernisse an")
 	_check(registry.get_settings("rennen").get("punkte_plaetze") == [5, 3, 2, 1], "Punkte 5/3/2/1")
 
 
@@ -734,6 +761,444 @@ func _test_brake_physics() -> void:
 	var v_slow: float = slowed.linear_velocity.length()
 	_check(v_slow < v_free * 0.7, "Gebremstes Walross bleibt deutlich langsamer (%.0f gegen %.0f)" % [v_slow, v_free])
 	_check(v_slow <= 320.0 * 0.4 + 15.0, "… und über dem gebremsten Höchsttempo (%.0f)" % v_slow)
+	_done(mode)
+
+
+# ---------------------------------------------------------------------------
+# Paket 3: Hindernisse und Strecken
+# ---------------------------------------------------------------------------
+
+func _track_of(id: String, with_hazards: bool = true) -> Node:
+	var track: Node = load("res://modes/rennen/race_track.gd").new()
+	track.build(load("res://modes/rennen/race_tracks.gd").get_def(id), with_hazards)
+	return track
+
+
+func _all_ids() -> Array[String]:
+	return load("res://modes/rennen/race_tracks.gd").ids()
+
+
+func _test_resolve() -> void:
+	print("Streckenwahl und Zufall")
+	var tracks = load("res://modes/rennen/race_tracks.gd")
+	_check(_all_ids() == ["gletscherring", "robbenbucht", "eisbergpass"], "Drei Strecken")
+	_check(tracks.resolve("eisbergpass", 0) == "eisbergpass", "Feste Wahl bleibt")
+	var valid := true
+	var seen := {}
+	for roll in 30:
+		var id: String = tracks.resolve("zufall", roll)
+		valid = valid and tracks.has_track(id)
+		seen[id] = true
+	_check(valid and seen.size() == 3, "Zufall liefert nur gültige Strecken, und alle drei kommen vor")
+	_check(tracks.resolve("quatsch", -4) != "" and tracks.has_track(tracks.resolve("quatsch", -4)), "Unbekannt wird ausgelost")
+	_check(tracks.get_def("quatsch")["id"] == "gletscherring", "Unbekannte ID: Gletscherring")
+
+
+## Bauregeln für jede Strecke.
+func _test_build_rules() -> void:
+	print("Bauregeln")
+	for id in _all_ids():
+		var track := _track_of(id)
+		var again := _track_of(id)
+		var label := " (%s)" % id
+		_check(track.length >= 5000.0 and track.length <= 8000.0, "Länge 5000–8000 px (%.0f)%s" % [track.length, label])
+		_check(track.line_points() == again.line_points() and track.hazards.icebergs == again.hazards.icebergs,
+			"Zweimal gebaut = identisch" + label)
+		var pts: PackedVector2Array = track.line_points()
+		var n := pts.size()
+		# Kurvenradius (Umkreis dreier Punkte im Abstand von zwei Schritten)
+		var min_radius := INF
+		for i in n:
+			var a := pts[(i - 2 + n) % n]
+			var b := pts[i]
+			var c := pts[(i + 2) % n]
+			var area := absf((b - a).cross(c - a)) / 2.0
+			min_radius = minf(min_radius, a.distance_to(b) * b.distance_to(c) * a.distance_to(c) / (4.0 * maxf(area, 0.0001)))
+		_check(min_radius >= 260.0, "Kurvenradius mindestens 260 px (%.0f)%s" % [min_radius, label])
+		var far_enough := true
+		for i in range(0, n, 3):
+			for j in range(0, n, 3):
+				var along: float = absf(float(i - j)) * track.length / n
+				along = minf(along, track.length - along)
+				if along > 900.0 and pts[i].distance_to(pts[j]) < track.width + 140.0:
+					far_enough = false
+		_check(far_enough, "Getrennte Streckenteile mindestens Breite + 140 px auseinander" + label)
+		# 520 px gerade vor der Startlinie
+		var a0: Vector2 = track.point_at(track.length - 520.0)
+		var dir: Vector2 = (track.point_at(0.0) - a0).normalized()
+		var deviation := 0.0
+		for k in 27:
+			deviation = maxf(deviation, absf((track.point_at(track.length - 520.0 + k * 20.0) - a0).cross(dir)))
+		_check(deviation < 1.0, "520 px gerade vor der Startlinie" + label)
+		# Platz neben Eisbergen und Löchern: auf einer Seite mindestens 130 px
+		var side_room := true
+		for o: Dictionary in track.hazards.icebergs + track.hazards.holes:
+			var left: float = float(o["lat"]) - float(o["r"]) + track.width / 2.0
+			var right: float = track.width / 2.0 - (float(o["lat"]) + float(o["r"]))
+			side_room = side_room and maxf(left, right) >= 130.0
+		_check(side_room, "Neben jedem Eisberg und Loch mindestens 130 px frei" + label)
+		_check(_hazard_free_start(track), "Start: 520 px davor und 200 px danach frei von Hindernissen" + label)
+		var parking: Rect2 = track.parking_rect().grow(track.width / 2.0 + track.WALL_THICKNESS)
+		var on_track := false
+		for p in pts:
+			on_track = on_track or parking.has_point(p)
+		_check(not on_track, "Zielscholle liegt auf keinem Streckenteil" + label)
+		track.free()
+		again.free()
+
+
+## Liegt kein Hindernis in den 520 px vor der Linie und 200 px danach?
+func _hazard_free_start(track: Node) -> bool:
+	var h = track.hazards
+	var spans: Array = []
+	for o: Dictionary in h.icebergs + h.holes:
+		spans.append([float(o["s"]) - float(o["r"]), float(o["s"]) + float(o["r"])])
+	for e: Dictionary in h.edges + h.ice:
+		spans.append([float(e["from"]), float(e["to"])])
+	for sc: Dictionary in h.schools:
+		var half: float = h.FISH_SPACING * h.FISH_COUNT / 2.0
+		spans.append([float(sc["s"]) - half, float(sc["s"]) + half])
+	for span in spans:
+		if span[1] > track.length - 520.0 or span[0] < 200.0:
+			return false
+	return true
+
+
+func _test_hazard_data() -> void:
+	print("Hindernisse je Strecke")
+	var ring := _track_of("gletscherring")
+	_check(ring.hazards.icebergs.size() == 2 and ring.hazards.schools.size() == 1 and ring.hazards.holes.is_empty()
+		and ring.hazards.edges.is_empty() and ring.hazards.ice.is_empty() and ring.width == 320.0,
+		"Gletscherring: 2 Eisberge, 1 Schwarm, kein Wasser")
+	var bay := _track_of("robbenbucht")
+	_check(bay.width == 380.0 and bay.hazards.edges.size() == 2 and bay.hazards.holes.size() == 2
+		and bay.hazards.schools.size() == 3, "Robbenbucht: 380 px, 2 offene Kanten, 2 Löcher, 3 Schwärme")
+	var pass_track := _track_of("eisbergpass")
+	_check(pass_track.width == 280.0 and pass_track.hazards.icebergs.size() == 5 and pass_track.hazards.ice.size() == 2
+		and pass_track.hazards.schools.size() == 1, "Eisbergpass: 280 px, 5 Eisberge, 2 Blankeis-Stücke, 1 Schwarm")
+	var sizes_ok := true
+	for track in [ring, bay, pass_track]:
+		for o: Dictionary in track.hazards.icebergs:
+			sizes_ok = sizes_ok and o["r"] >= 40.0 and o["r"] <= 80.0
+		for o: Dictionary in track.hazards.holes:
+			sizes_ok = sizes_ok and o["r"] >= 50.0 and o["r"] <= 90.0
+	_check(sizes_ok, "Eisberge 40–80 px, Löcher 50–90 px Radius")
+	var h = bay.hazards
+	var edge: Dictionary = h.edges[0]
+	var mid: float = (edge["from"] + edge["to"]) / 2.0
+	_check(h.edge_open(mid, edge["side"]) and not h.edge_open(mid, -edge["side"]) and not h.edge_open(100.0, edge["side"]),
+		"Offene Kante nur dort und nur auf der einen Seite")
+	_check(h.drops_off(mid, edge["side"] * (bay.width / 2.0 + 20.0)) and not h.drops_off(mid, edge["side"] * (bay.width / 2.0)),
+		"Abfall ab halber Breite + 10 px")
+	_check(h.in_hole(h.holes[0]["pos"]) and not h.in_hole(h.holes[0]["pos"] + Vector2(h.holes[0]["r"] + 5.0, 0.0)),
+		"Loch: Mitte darin = Sturz")
+	var empty := _track_of("robbenbucht", false)
+	_check(empty.hazards.is_empty() and not empty.hazards.enabled, "Ohne Hindernisse bleibt die Strecke leer")
+	for track in [ring, bay, pass_track, empty]:
+		track.free()
+
+
+## Walrus.revive(): Gegenstück zu fall_into_water().
+func _test_revive() -> void:
+	print("Walrus.revive()")
+	var mode := _make_mode(2)
+	var w: Node = _walrus(mode, 1)
+	w.slip_time = 1.0
+	w.sprint_time = 0.3
+	w.brake(2.0, 0.5)
+	w.last_touched_by = 2
+	w.fall_into_water()
+	await process_frame
+	_check(not w.alive and w.freeze and w.collision_layer == 0, "Im Wasser: tot, eingefroren, keine Kollision")
+	var spot: Vector2 = mode.track.point_at(2000.0)
+	w.revive(spot, 1.0)
+	await process_frame
+	_check(w.alive and not w.freeze and w.collision_layer != 0 and w.collision_mask != 0, "Zurück: lebt, Physik und Kollision an")
+	_check(w.position.distance_to(spot) < 0.01 and is_equal_approx(w.facing, 1.0) and w.linear_velocity == Vector2.ZERO,
+		"Am neuen Ort, Tempo null")
+	_check(w.slip_time == 0.0 and w.sprint_time == 0.0 and w.slow_time == 0.0 and w.slow_factor == 1.0 and w.last_touched_by == 0,
+		"Zustandszeiten und letzter Schubser zurückgesetzt")
+	_check(w.get_flags() & w.FLAG_ALIVE != 0 and w.get_node("NameLabel").visible, "Name wieder sichtbar")
+	for i in 5:
+		await physics_frame
+	_check(w.position.distance_to(spot) < 5.0, "Die Physik überschreibt den Ort nicht")
+	# Lebende bleiben unberührt
+	w.revive(Vector2.ZERO, 0.0)
+	_check(w.position.distance_to(spot) < 5.0, "revive() auf ein lebendes Walross tut nichts")
+	# Client: springt beim Wiederkommen direkt an den neuen Ort
+	var client: Node = load("res://core/walrus/walrus.tscn").instantiate()
+	client.setup(1, 0, 0.0, false)
+	root.add_child(client)
+	client.apply_snapshot(Vector2(10, 10), 0.0, 0)
+	client.apply_snapshot(Vector2(500, 500), 0.0, w.FLAG_ALIVE)
+	_check(client.alive and client.position == Vector2(500, 500), "Client springt beim Wiederkommen direkt hin")
+	client.free()
+	_done(mode)
+
+
+func _hazard_mode(id: String, count: int = 2, extra: Dictionary = {}, physics: bool = false) -> Node:
+	var settings := {"strecke": id}
+	settings.merge(extra, true)
+	return _make_mode(count, settings, physics)
+
+
+## Sturz in ein Loch, Rückkehr nach 1,5 s auf der Mittellinie.
+func _test_hole_fall_and_return() -> void:
+	print("Wasserloch: Sturz und Rückkehr")
+	var mode := _hazard_mode("robbenbucht", 3)
+	var rec := _record(mode)
+	var stats: Node = root.get_node("Stats")
+	var hole: Dictionary = mode.track.hazards.holes[0]
+	_drive_to(mode, 1, hole["s"] - 300.0)
+	var w: Node = _walrus(mode, 1)
+	var other: Node = _walrus(mode, 2)
+	w.last_touched_by = 2
+	w.last_touched_time = Time.get_ticks_msec() / 1000.0
+	w.position = hole["pos"]
+	mode.tick(STEP)
+	_check(not w.alive, "Mit der Mitte im Loch: ins Wasser gefallen")
+	_check(stats.get_value(1, "platscher") == 1 and stats.get_value(2, "rausschubser") == 1, "Statistik: Platscher und Rausschubser")
+	_check(rec["points"].is_empty(), "Der Sturz im Rennen gibt keine Punkte")
+	await process_frame
+	var fall_dist: float = mode.progress.dist(1)
+	for i in 10:
+		mode.tick(STEP)
+	_check(not w.alive, "Nach 0,5 s noch im Wasser")
+	_check(is_equal_approx(mode.progress.dist(1), fall_dist), "Im Wasser friert der Weg ein")
+	for i in 30:
+		mode.tick(STEP)
+	await process_frame
+	_check(w.alive and w.controls_enabled, "Nach 1,5 s zurück, mit Steuerung")
+	_check(mode.track.distance_to_line(w.position) < 1.0, "… auf der Mittellinie")
+	var s: float = mode.track.project(w.position, -1.0)["s"]
+	_check(mode.track.hazards.is_safe(s), "… an einem sicheren Ort (60 px um den Platz keine Gefahr)")
+	_check(w.position.distance_to(hole["pos"]) >= hole["r"] + 60.0, "… nicht am Loch")
+	_check(mode.progress.dist(1) < fall_dist and mode.progress.dist(1) > fall_dist - 400.0,
+		"Der Weg passt zur neuen Stelle (%.0f statt %.0f)" % [mode.progress.dist(1), fall_dist])
+	_check(is_equal_approx(mode.progress.last_s(1), s), "Weg und Ort stimmen überein")
+	# Bei einem Gestürzten ist der Schrei wirkungslos, und wer fällt, kommt nur einmal zurück
+	_check(other.alive, "Die anderen sind nicht betroffen")
+	_done(mode)
+	# Kein Wiederkommen nach Rundenende
+	mode = _hazard_mode("robbenbucht", 2)
+	hole = mode.track.hazards.holes[0]
+	_drive_to(mode, 1, hole["s"] - 300.0)
+	_walrus(mode, 1).position = hole["pos"]
+	mode.tick(STEP)
+	await process_frame
+	mode._end_race()
+	for i in 40:
+		mode.tick(STEP)
+	_check(not _walrus(mode, 1).alive and mode._revive_at.is_empty(), "Nach dem Rennende kommt niemand mehr zurück")
+	_done(mode)
+	# Wer das Spiel verlässt, kommt nicht zurück
+	mode = _hazard_mode("robbenbucht", 2)
+	hole = mode.track.hazards.holes[0]
+	_drive_to(mode, 1, hole["s"] - 300.0)
+	_walrus(mode, 1).position = hole["pos"]
+	mode.tick(STEP)
+	await process_frame
+	mode.on_player_left(1)
+	for i in 40:
+		mode.tick(STEP)
+	_check(not _walrus(mode, 1).alive and not mode.progress.has_racer(1), "Wer geht, kommt nicht zurück")
+	_done(mode)
+	# Zieleinlauf entwertet den Timer
+	mode = _hazard_mode("robbenbucht", 2)
+	hole = mode.track.hazards.holes[0]
+	_drive_to(mode, 1, hole["s"] - 300.0)
+	_walrus(mode, 1).position = hole["pos"]
+	mode.tick(STEP)
+	await process_frame
+	mode._revive_at[1] = mode.elapsed + 0.1
+	mode._on_finished(1)
+	_check(mode._revive_at.is_empty(), "Zieleinlauf entwertet offene Wiederkehr-Timer")
+	_done(mode)
+
+
+## Offene Kante: über die Kante hinaus fällt man, an der Wand nicht.
+func _test_edge_fall() -> void:
+	print("Offene Kante")
+	var mode := _hazard_mode("robbenbucht", 2)
+	var track: Node = mode.track
+	var edge: Dictionary = track.hazards.edges[0]
+	var mid: float = (edge["from"] + edge["to"]) / 2.0
+	var side: float = edge["side"]
+	_jump_to(mode, 1, mid - 200.0)
+	var w: Node = _walrus(mode, 1)
+	w.position = track.pos_at(mid, side * (track.width / 2.0 + 5.0))
+	mode.tick(STEP)
+	_check(w.alive, "Knapp am Rand der offenen Kante: noch auf dem Eis")
+	w.position = track.pos_at(mid, side * (track.width / 2.0 + 15.0))
+	mode.tick(STEP)
+	_check(not w.alive, "Ab halber Breite + 10 px: ins Wasser")
+	# Gegenüber liegt eine Wand: dort fällt man nicht
+	await process_frame
+	var v: Node = _walrus(mode, 2)
+	_jump_to(mode, 2, mid - 200.0)
+	v.position = track.pos_at(mid, -side * (track.width / 2.0 + 15.0))
+	mode.tick(STEP)
+	_check(v.alive, "Auf der geschlossenen Seite bleibt man oben (innerhalb der Wandstärke)")
+	# Wände fehlen an der Kante, sonst sind sie da
+	var count: int = track.get_node("Waende").get_shape_owners().size()
+	var closed := _hazard_mode("robbenbucht", 2, {"hindernisse": false})
+	var closed_count: int = closed.track.get_node("Waende").get_shape_owners().size()
+	_check(count < closed_count, "Die Wand fehlt an offenen Kanten (%d < %d Stücke)" % [count, closed_count])
+	_done(closed)
+	_done(mode)
+	# Mit Physik: wer nach außen rutscht, fällt wirklich
+	var input_sync: Node = root.get_node("InputSync")
+	mode = _hazard_mode("robbenbucht", 2, {}, true)
+	track = mode.track
+	w = _walrus(mode, 1)
+	w.place_at(track.point_at(mid), track.tangent_at(mid).angle())
+	mode.progress.update(1, mid)
+	w.controls_enabled = true
+	var outward: Vector2 = -track.tangent_at(mid).orthogonal() * side
+	for i in 300:
+		input_sync.set_input(1, {"dir": outward, "sprint": i % 40 == 0, "tusk": false, "anchor": false})
+		await physics_frame
+		if not w.alive:
+			break
+	_check(not w.alive, "Auf die offene Kante gesteuert: Sturz ins Wasser")
+	input_sync.clear()
+	_done(mode)
+
+
+func _test_fish_slip() -> void:
+	print("Fischschwarm")
+	var mode := _hazard_mode("gletscherring", 2)
+	var other := _hazard_mode("gletscherring", 2)
+	var school: Dictionary = mode.track.hazards.schools[0]
+	_check(mode.track.hazards.fish_positions(0, 1.7) == other.track.hazards.fish_positions(0, 1.7),
+		"Schwarm auf zwei Modus-Instanzen gleich")
+	_check(mode.track.hazards.fish_positions(0, 0.0) != mode.track.hazards.fish_positions(0, 0.8),
+		"Die Fische pendeln mit der Zeit")
+	_check(mode.track.hazards.fish_positions(0, 0.0) == mode.track.hazards.fish_positions(0, school["period"]),
+		"… und kehren nach einer Periode zurück")
+	_done(other)
+	_drive_to(mode, 1, school["s"] - 300.0)
+	var w: Node = _walrus(mode, 1)
+	w.slip_time = 0.0
+	w.position = mode.track.hazards.fish_positions(0, mode.elapsed + STEP)[4] + Vector2(10, 0)
+	mode.tick(STEP)
+	_check(w.slip_time > 0.7 and w.slip_time <= 0.8, "Auf einem Fisch: ausgerutscht (0,8 s, %.2f)" % w.slip_time)
+	w.slip_time = 0.0
+	w.position = mode.track.hazards.fish_positions(0, mode.elapsed + STEP)[4]
+	mode.tick(STEP)
+	_check(w.slip_time == 0.0, "Pause: 2,5 s lang nicht noch einmal")
+	for i in 55:
+		mode.tick(STEP)
+	w.position = mode.track.hazards.fish_positions(0, mode.elapsed + STEP)[4]
+	mode.tick(STEP)
+	_check(w.slip_time > 0.0, "Nach der Pause rutscht man wieder aus")
+	var far: Node = _walrus(mode, 2)
+	far.position = mode.track.point_at(school["s"] + 400.0)
+	mode.tick(STEP)
+	_check(far.slip_time == 0.0, "Weit weg vom Schwarm: nichts")
+	_done(mode)
+
+
+func _test_ice_friction() -> void:
+	print("Blankeis")
+	var mode := _hazard_mode("eisbergpass", 2)
+	var patch: Dictionary = mode.track.hazards.ice[0]
+	_drive_to(mode, 1, patch["from"] + 100.0)
+	_check(_walrus(mode, 1).friction_factor == 0.25, "Auf Blankeis: Reibung 0,25")
+	_drive_to(mode, 1, patch["to"] + 200.0)
+	_check(_walrus(mode, 1).friction_factor == 0.6, "Danach wieder der Fahrwert „reibung“")
+	_done(mode)
+
+
+func _test_hazards_off() -> void:
+	print("Häkchen „Hindernisse“ aus")
+	var mode := _hazard_mode("robbenbucht", 2, {"hindernisse": false})
+	_check(mode.track.hazards.is_empty() and not mode.hazards_on(), "Aus: keine Hindernisse")
+	var pieces := ceili(mode.track.length / mode.track.WALL_PIECE) * 2
+	_check(mode.track.get_node("Waende").get_shape_owners().size() == pieces, "Aus: alle Wände zu (%d Stücke)" % pieces)
+	var track: Node = mode.track
+	var w: Node = _walrus(mode, 1)
+	var bay := _track_of("robbenbucht")
+	_drive_to(mode, 1, bay.hazards.holes[0]["s"] - 300.0)
+	w.position = bay.hazards.holes[0]["pos"]
+	mode.tick(STEP)
+	_check(w.alive, "Aus: ein Loch gibt es nicht")
+	var edge: Dictionary = bay.hazards.edges[0]
+	var mid: float = (edge["from"] + edge["to"]) / 2.0
+	_drive_to(mode, 1, mid)
+	w.position = track.pos_at(mid, edge["side"] * (track.width / 2.0 + 15.0))
+	mode.tick(STEP)
+	_check(w.alive, "Aus: keine offene Kante")
+	w.position = track.pos_at(mid, edge["side"] * (track.width / 2.0 + 90.0))
+	mode.tick(STEP)
+	_check(w.alive and track.distance_to_line(w.position) < 1.0, "Aus: das Sicherheitsnetz setzt auf die Linie zurück")
+	_check(_walrus(mode, 1).friction_factor == 0.6, "Aus: kein Blankeis")
+	bay.free()
+	_done(mode)
+	var ring := _hazard_mode("gletscherring", 2, {"hindernisse": false})
+	_check(ring.track.hazards.icebergs.is_empty() and ring.track.hazards.schools.is_empty(), "Aus: keine Eisberge, keine Schwärme")
+	_done(ring)
+
+
+## Eisberg: fester Kreis, man prallt ab.
+func _test_iceberg_bounce() -> void:
+	print("Eisberg")
+	var input_sync: Node = root.get_node("InputSync")
+	var mode := _hazard_mode("gletscherring", 2, {}, true)
+	mode.set_physics_process(false)
+	var track: Node = mode.track
+	var berg: Dictionary = track.hazards.icebergs[0]
+	var w: Node = _walrus(mode, 1)
+	w.place_at(track.pos_at(berg["s"] - 260.0, berg["lat"]), track.tangent_at(berg["s"]).angle())
+	w.controls_enabled = true
+	var toward: Vector2 = (berg["pos"] - w.position).normalized()
+	var closest := INF
+	for i in 240:
+		input_sync.set_input(1, {"dir": toward, "sprint": i % 30 == 0, "tusk": false, "anchor": false})
+		await physics_frame
+		closest = minf(closest, w.position.distance_to(berg["pos"]))
+	_check(closest < berg["r"] + 45.0, "Das Walross erreicht den Eisberg (%.0f px)" % closest)
+	_check(closest >= berg["r"], "Es prallt ab und kommt nicht hinein (%.0f ≥ %.0f px)" % [closest, berg["r"]])
+	input_sync.clear()
+	_done(mode)
+
+
+func _test_zufall_rounds() -> void:
+	print("Zufall je Rennen")
+	var mode := _hazard_mode("zufall", 2)
+	var seen := {}
+	var ok := true
+	for round in 40:
+		mode.prepare_round(round + 2)
+		seen[mode.track.track_id] = true
+		ok = ok and _all_ids().has(mode.track.track_id) and mode.track.length > 0.0
+	_check(ok and seen.size() >= 2, "Zufall lost je Rennen eine gültige Strecke aus (%s)" % [seen.keys()])
+	var fixed := _hazard_mode("eisbergpass", 2)
+	fixed.prepare_round(2)
+	_check(fixed.track.track_id == "eisbergpass" and fixed.track.hazards.enabled, "Feste Wahl bleibt bei jedem Rennen")
+	_done(fixed)
+	_done(mode)
+
+
+## 4 Bots fahren ein Rennen mit 2 Umläufen zu Ende.
+func _test_bot_race_track(id: String) -> void:
+	print("Bot-Rennen: " + id)
+	var mode := _hazard_mode(id, 4, {"umlaeufe": "2"}, true)
+	var rec := _record(mode)
+	for pid in [1, 2, 3, 4]:
+		mode.herd.add_bot(pid)
+	var frames := 0
+	while rec["finished"].is_empty() and mode.elapsed < 170.0 and frames < 11000:
+		await physics_frame
+		frames += 1
+	print("  (%.1f s Spielzeit)" % mode.elapsed)
+	_check(not rec["finished"].is_empty() and mode.progress.any_finished(), "Bots beenden das Rennen (%s)" % id)
+	_check(mode.elapsed < 150.0, "… innerhalb von 150 s Spielzeit (%.1f s)" % mode.elapsed)
+	var arrived := 0
+	for pid in [1, 2, 3, 4]:
+		if mode.progress.is_finished(pid):
+			arrived += 1
+	_check(arrived >= 2, "Mindestens zwei Bots im Ziel (%d)" % arrived)
 	_done(mode)
 
 

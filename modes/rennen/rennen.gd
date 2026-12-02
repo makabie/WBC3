@@ -2,7 +2,7 @@ extends GameMode
 ## Spielmodus „Bauchrutsch-Rennen“ – Walross-Kart für 2–12 Walrosse.
 ##
 ## Auf dem Bauch um die Wette über eine geschlossene Eisstrecke (Gletscherring,
-## Schneewände). Ein Rennen ist eine Match-Runde: Standard 3 Umläufe, Punkte
+## Robbenbucht oder Eisbergpass, Schneewände). Ein Rennen ist eine Match-Runde: Standard 3 Umläufe, Punkte
 ## für die ersten vier Plätze (5, 3, 2, 1). Nach dem ersten Zieleinlauf bleibt
 ## ein Nachlauf, spätestens nach dem Zeitlimit ist Schluss.
 ##
@@ -11,6 +11,10 @@ extends GameMode
 ## Clients zeigen nur an: Strecke aus Daten, Kamera am eigenen Walross,
 ## Minikarte, Statustext. Wer im Ziel ist, steht auf der Zielscholle neben der
 ## Startgeraden und schaut zu (die Kamera folgt dem Besten, der noch fährt).
+## Hindernisse (Lobby-Häkchen „Hindernisse“): Eisberge prallen ab, hinter
+## offenen Kanten und in Wasserlöchern liegt Wasser – wer hineinfällt, kommt nach
+## 1,5 s auf der Mittellinie zurück (Walrus.revive). Blankeis ist rutschig,
+## Fischschwärme pendeln quer über die Bahn und lassen ausrutschen.
 ## Alle Zahlen stehen in config/spielmodi.cfg im Abschnitt [rennen].
 
 ## So oft pro Sekunde gehen Zeit und Wege an die Clients
@@ -25,6 +29,14 @@ const SAFETY_MARGIN := 30.0
 const BOT_AHEAD := 220.0
 ## Schrei-Bremse: Luftlinie darf so viel über der Reichweite liegen (Pixel)
 const CRY_SLACK := 26.0
+## Wie lange man im Wasser bleibt, bevor man zurückkommt (Sekunden), und wie
+## weit hinter der Sturzstelle das Walross wieder aufsetzt (Pixel)
+const REVIVE_DELAY := 1.5
+const REVIVE_BACK := 100.0
+## Schritt beim Zurückgehen, bis ein sicherer Platz gefunden ist (Pixel)
+const REVIVE_STEP := 40.0
+## Bots schauen so weit auf Eisberge und Löcher voraus (Pixel)
+const BOT_HAZARD_AHEAD := 450.0
 ## „Falsche Richtung!“ ab diesem Tempo rückwärts (px/s)
 const WRONG_WAY_SPEED := 90.0
 
@@ -40,6 +52,14 @@ var progress := RaceProgress.new()
 var _cry_hits: Dictionary = {}
 ## Host: Peer-ID → Rennzeit, bis zu der keine neue Bremsung wirkt
 var _brake_immune: Dictionary = {}
+## Host: Peer-ID → Rennzeit, zu der das Walross aus dem Wasser zurückkommt,
+## und Weg der Sturzstelle
+var _revive_at: Dictionary = {}
+var _fall_s: Dictionary = {}
+## Host: Peer-ID → Rennzeit des letzten Fisch-Ausrutschers
+var _fish_hit: Dictionary = {}
+## Fahrwert „reibung“ (auf Blankeis kleiner)
+var _base_friction := 0.6
 
 var _running := false
 var _finishing := false
@@ -67,7 +87,7 @@ func setup_mode() -> void:
 	herd.bot_driver = _bot_drive
 	herd.cry_radius = _float_list("schrei_reichweite", [220.0, 320.0, 450.0])
 	herd.cry_effect = _on_cry_effect
-	track.build(RaceTracks.get_def(RaceTracks.GLETSCHERRING))
+	_apply_track(RaceTracks.resolve(str(get_setting("strecke", RaceTracks.GLETSCHERRING)), 0))
 	if multiplayer.is_server():
 		track.build_walls()
 	minimap.mode = self
@@ -76,6 +96,21 @@ func setup_mode() -> void:
 	_fit_camera()
 	camera.position = track.point_at(0.0)
 	progress.setup(track.length, laps(), {})
+
+
+## Sind die Hindernisse an? (Lobby-Häkchen)
+func hazards_on() -> bool:
+	return get_setting("hindernisse", true) != false
+
+
+## Strecke bauen (alle PCs). false, wenn sie schon steht.
+func _apply_track(track_id: String) -> bool:
+	var wanted := hazards_on()
+	if track.track_id == track_id and track.hazards.enabled == wanted and track.length > 0.0:
+		return false
+	track.build(RaceTracks.get_def(track_id), wanted)
+	minimap.queue_redraw()
+	return true
 
 
 func _fit_camera() -> void:
@@ -97,6 +132,9 @@ func prepare_round(new_round_number: int) -> void:
 	_finishing = false
 	_cry_hits.clear()
 	_brake_immune.clear()
+	_revive_at.clear()
+	_fall_s.clear()
+	_fish_hit.clear()
 	_first_finish = -1.0
 	_last_lap_called = false
 	elapsed = 0.0
@@ -117,6 +155,10 @@ func prepare_round(new_round_number: int) -> void:
 		for id in ids:
 			if not order.has(id):
 				order.append(id)
+	# Strecke: die Lobby-Wahl, „Zufall“ lost der Host je Rennen aus
+	var track_id := RaceTracks.resolve(str(get_setting("strecke", RaceTracks.GLETSCHERRING)), randi())
+	if _apply_track(track_id):
+		track.build_walls()
 	var grid := track.grid_positions(order.size())
 	var starts := {}
 	var start_s := {}
@@ -124,12 +166,13 @@ func prepare_round(new_round_number: int) -> void:
 		starts[order[i]] = grid[i]
 		start_s[order[i]] = track.project(grid[i], -1.0)["s"]
 	progress.setup(track.length, laps(), start_s)
-	_reset_round.rpc(new_round_number, laps())
+	_reset_round.rpc(new_round_number, laps(), track_id)
 	herd.spawn_walruses(starts, track.point_at(0.0) + track.tangent_at(0.0) * 100000.0)
+	_base_friction = float(get_setting("reibung", 0.6))
 	for w: Walrus in herd.walruses.values():
 		w.acceleration = float(get_setting("beschleunigung", 640.0))
 		w.max_speed = float(get_setting("tempo", 320.0))
-		w.friction_factor = float(get_setting("reibung", 0.6))
+		w.friction_factor = _base_friction
 		w.sprint_hit_push = float(get_setting("sprint_stoss", 300.0))
 		# Im Sprint sind es gut 11 px je Tick – nicht durch die Wand tunneln
 		w.continuous_cd = RigidBody2D.CCD_MODE_CAST_RAY
@@ -140,6 +183,7 @@ func prepare_round(new_round_number: int) -> void:
 
 
 func begin_round() -> void:
+	_revive_at.clear()
 	herd.set_controls_enabled(true)
 	_running = true
 
@@ -147,11 +191,13 @@ func begin_round() -> void:
 func end_round() -> void:
 	_running = false
 	_cry_hits.clear()
-	_reset_round.rpc(0, laps())
+	_revive_at.clear()
+	_reset_round.rpc(0, laps(), track.track_id)
 
 
 func on_player_left(peer_id: int) -> void:
 	_gone[peer_id] = true
+	_revive_at.erase(peer_id)
 	progress.remove(peer_id)
 	var w := herd.get_walrus(peer_id)
 	if w and w.alive:
@@ -167,6 +213,8 @@ func get_status_text() -> String:
 	if not progress.has_racer(me):
 		var leader := progress.leader_driving()
 		return "Zuschauer · Umlauf %d/%d · %s" % [progress.lap(leader), progress.laps, clock]
+	if progress.has_racer(me) and not progress.is_finished(me) and not is_alive(me):
+		return "Platsch! Du kommst gleich zurück · Umlauf %d/%d · %s" % [progress.lap(me), progress.laps, clock]
 	if progress.finish_place(me) > 0:
 		return "Im Ziel: Platz %d/%d · %s" % [progress.finish_place(me), progress.count(),
 			"%d:%02d" % [int(progress.finish_time(me)) / 60, int(progress.finish_time(me)) % 60]]
@@ -179,6 +227,11 @@ func get_status_text() -> String:
 
 func get_stat_columns() -> Array:
 	return [["Rennsiege", "rennsiege"], ["Zieleinläufe", "zieleinlaeufe"]]
+
+
+func is_alive(id: int) -> bool:
+	var w: Walrus = herd.get_walrus(id) if herd else null
+	return w != null and w.alive
 
 
 ## Fährt dieses Walross deutlich gegen die Fahrtrichtung?
@@ -209,22 +262,90 @@ func _physics_process(delta: float) -> void:
 func tick(delta: float) -> void:
 	elapsed += delta
 	_apply_cry_hits()
+	_process_revives()
+	var hazards := track.hazards
 	for id in progress.ids():
 		var w := herd.get_walrus(id)
+		# Wer im Wasser liegt, hat keinen Weg: er friert ein
 		if w == null or not w.alive or progress.is_finished(id):
 			continue
 		var hit := track.project(w.position, progress.last_s(id))
-		if absf(hit["lateral"]) > track.width / 2.0 + SAFETY_MARGIN:
+		var s: float = hit["s"]
+		var lateral: float = hit["lateral"]
+		if hazards.enabled:
+			progress.update(id, s)
+			if hazards.in_hole(w.position) or hazards.drops_off(s, lateral) \
+					or absf(lateral) > track.width / 2.0 + SAFETY_MARGIN:
+				# Loch, offene Kante oder durch die Wand getunnelt: ab ins Wasser
+				_walrus_fell(w, s)
+				continue
+			w.friction_factor = RaceHazards.ICE_FRICTION if hazards.is_icy(s) else _base_friction
+			_check_fish(w)
+			continue
+		if absf(lateral) > track.width / 2.0 + SAFETY_MARGIN:
 			# Sicherheitsnetz: durch die Wand getunnelt → zurück auf die Linie
-			var s: float = hit["s"]
 			w.place_at(track.point_at(s), track.tangent_at(s).angle())
-			hit = {"s": s, "lateral": 0.0}
-		progress.update(id, hit["s"])
+		progress.update(id, s)
 	for id in progress.end_tick(elapsed):
 		_on_finished(id)
 	_check_last_lap()
 	_check_end()
 	_send_state(delta)
+
+
+## Host: Fischschwarm unter dem Walross? Dann rutscht es aus – je Walross
+## höchstens alle FISH_PAUSE Sekunden.
+func _check_fish(w: Walrus) -> void:
+	if elapsed - _fish_hit.get(w.peer_id, -100.0) < RaceHazards.FISH_PAUSE:
+		return
+	if track.hazards.touches_fish(w.position, elapsed):
+		_fish_hit[w.peer_id] = elapsed
+		w.slip(RaceHazards.FISH_SLIP)
+		print("[Rennen] %.1f s: %s rutscht auf einem Fisch aus" % [elapsed, w.display_name])
+
+
+## Host: Das Walross ist ins Wasser gefallen (Loch, offene Kante, Sicherheitsnetz).
+## Der letzte Schubser zählt für die Statistik (gegangene Spieler als 0), es
+## gibt keine Punkte. Nach REVIVE_DELAY kommt es auf der Strecke zurück.
+func _walrus_fell(w: Walrus, s: float) -> void:
+	w.fall_into_water()
+	var pusher := w.get_recent_pusher()
+	if _gone.has(pusher) or not player_ids.has(pusher):
+		pusher = 0
+	Stats.record_fall(w.peer_id, pusher)
+	print("[Rennen] %.1f s: %s fällt ins Wasser (geschubst von: %s)"
+		% [elapsed, w.display_name, Network.player_name(pusher) if pusher else "niemand"])
+	if not _gone.has(w.peer_id):
+		_revive_at[w.peer_id] = elapsed + REVIVE_DELAY
+		_fall_s[w.peer_id] = s
+
+
+## Host: Wer lange genug im Wasser lag, kommt auf der Mittellinie zurück.
+func _process_revives() -> void:
+	for id in _revive_at.keys():
+		if _revive_at[id] > elapsed:
+			continue
+		_revive_at.erase(id)
+		var w := herd.get_walrus(id)
+		if w == null or w.alive or _gone.has(id) or not progress.has_racer(id) or progress.is_finished(id):
+			continue
+		var s := _revive_spot(_fall_s.get(id, progress.last_s(id)))
+		w.revive(track.point_at(s), track.tangent_at(s).angle())
+		w.controls_enabled = _running
+		progress.update(id, s)
+		print("[Rennen] %.1f s: %s ist zurück auf der Strecke" % [elapsed, w.display_name])
+
+
+## Weg s, an dem ein Walross nach dem Sturz bei fall_s wieder aufsetzt: 100 px
+## dahinter, und weiter zurück, bis 60 px um den Platz keine Gefahr liegt.
+func _revive_spot(fall_s: float) -> float:
+	var s := fall_s - REVIVE_BACK
+	var limit := track.length / 2.0
+	var walked := 0.0
+	while not track.hazards.is_safe(s) and walked < limit:
+		s -= REVIVE_STEP
+		walked += REVIVE_STEP
+	return fposmod(s, track.length)
 
 
 ## Wert je Stufe aus der Config (Liste), sonst der Standard.
@@ -252,7 +373,7 @@ func _cry_value(key: String, level: int, default: Array[float]) -> float:
 func _on_cry_effect(source: Walrus, target: Walrus, level: int, counter: float) -> void:
 	if not progress.has_racer(source.peer_id) or not progress.has_racer(target.peer_id):
 		return
-	if progress.is_finished(target.peer_id):
+	if progress.is_finished(target.peer_id) or not target.alive:
 		return
 	var radius: float = herd.cry_radius[clampi(level, 1, herd.cry_radius.size()) - 1]
 	var ahead := fposmod(progress.dist(target.peer_id) - progress.dist(source.peer_id), progress.length)
@@ -292,6 +413,7 @@ func _on_finished(id: int) -> void:
 	if place <= table.size() and int(table[place - 1]) > 0:
 		points_awarded.emit(id, int(table[place - 1]), "Platz %d" % place)
 	Stats.add(id, "zieleinlaeufe")
+	_revive_at.erase(id)
 	var w := herd.get_walrus(id)
 	if w:
 		w.controls_enabled = false
@@ -323,6 +445,7 @@ func _check_end() -> void:
 func _end_race() -> void:
 	_finishing = true
 	_running = false
+	_revive_at.clear()
 	var order := progress.ranking()
 	var winner := 0
 	if progress.any_finished():
@@ -359,6 +482,7 @@ func _send_state(delta: float) -> void:
 # ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	track.clock = elapsed
 	if herd == null:
 		return
 	var target := _camera_target()
@@ -378,7 +502,7 @@ func _process(delta: float) -> void:
 func _camera_target() -> Walrus:
 	var me := Network.my_id()
 	var mine: Walrus = herd.get_walrus(me)
-	if mine and not progress.is_finished(me) and mine.alive:
+	if mine and not progress.is_finished(me) and (mine.alive or progress.has_racer(me)):
 		return mine
 	var leader := progress.leader_driving()
 	var w: Walrus = herd.get_walrus(leader) if leader != 0 else null
@@ -397,12 +521,15 @@ func _bot_drive(w: Walrus) -> Dictionary:
 	var s: float = hit["s"]
 	_bot_hint[w.peer_id] = s
 	var offset := (float(w.peer_id % 5) - 2.0) * 25.0
+	# Vor Eisberg oder Loch: durch die breitere Lücke
+	var steer := track.hazards.steer_lateral(s, BOT_HAZARD_AHEAD, offset)
 	var aim_s := s + BOT_AHEAD
-	var aim := track.point_at(aim_s) - track.tangent_at(aim_s).orthogonal() * offset
+	var aim := track.pos_at(aim_s, steer)
 	var dir := (aim - w.position).normalized()
 	var straight := track.tangent_at(s).dot(track.tangent_at(s + 300.0)) > 0.97
 	var aligned := Vector2.from_angle(w.facing).dot(dir) > 0.9
-	return {"dir": dir, "sprint": straight and aligned and randf() < 0.01,
+	var clear := not track.hazards.obstacle_ahead(s, BOT_HAZARD_AHEAD)
+	return {"dir": dir, "sprint": straight and aligned and clear and randf() < 0.01,
 		"tusk": false, "anchor": false}
 
 
@@ -412,7 +539,8 @@ func _bot_drive(w: Walrus) -> Dictionary:
 
 ## Host → alle: neues Rennen (new_round_number > 0) oder aufräumen (0).
 @rpc("authority", "reliable", "call_local")
-func _reset_round(new_round_number: int, lap_count: int) -> void:
+func _reset_round(new_round_number: int, lap_count: int, track_id: String) -> void:
+	_apply_track(track_id)
 	elapsed = 0.0
 	_running = false
 	# Beim Aufräumen bleibt die Uhr stehen, bis das nächste Rennen beginnt
@@ -428,7 +556,8 @@ func _reset_round(new_round_number: int, lap_count: int) -> void:
 				if Network.players.has(id):
 					starts[id] = 0.0
 			progress.setup(track.length, lap_count, starts)
-		print("[Rennen] Runde %d: %d Walrosse, %d Umläufe" % [round_number, progress.count(), lap_count])
+		print("[Rennen] Runde %d: %d Walrosse, %d Umläufe, Strecke %s%s" % [round_number, progress.count(),
+			lap_count, track.track_id, "" if hazards_on() else " (ohne Hindernisse)"])
 
 
 ## Host → alle: ein Walross ist im Ziel.
