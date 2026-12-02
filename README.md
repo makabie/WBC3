@@ -200,12 +200,17 @@ Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung
 
   - Danach **6 s Pause**. Unter 35 % verpufft die Ladung (1 s Pause), Ausrutschen bricht das Laden ab. Nach einer Pause zählt erst **neues** Brüllen – einmal kurz still sein.
   - Beim Mikrofon zählt nur die Lautstärke als Zahl (wie beim Battle Cry geht kein Ton übers Netz). Push-to-Roar gilt auch hier.
+- **Power-ups:** Alle 8 s liegt ein Fundstück in der Arena (höchstens 3, je 15 s); wer in 40 Pixel Reichweite kommt, sammelt es ein. Erkennbar an Symbol, Farbe und Buchstabe. In der Lobby schaltet das Häkchen **Power-ups** alle ein/aus; in der Config lässt sich jeder Typ einzeln abschalten (`powerup_netzteil`, `powerup_pizza`, `powerup_schischa`).
+  - **Netzteil (N):** Der nächste Granatenwurf (rechte Maustaste) ist ein explodierendes PC-Netzteil – unabhängig von der Pause. Zünder 1,5 s, Radius 190, **60 Schaden in der Mitte → 25 am Rand**, starker Stoß. Getroffene haben 2 s **Kurzschluss**: keine Waffen, kein Brüllen.
+  - **Scharfe Pizza (P):** 6 s **Feuerspucken** statt Fisch (Kegel 170 Pixel, 50°, 3 Schaden alle 0,1 s, nicht durch Wände) und **Tempo ×1,3**.
+  - **Schischa (S):** Eine Rauchwolke (Radius 160, 8 s) am Fundort. Der Finder **heilt** darin 6 Leben pro Sekunde (höchstens bis 100); wer im Rauch steht, ist **von außen unsichtbar** (Bots zielen nicht auf ihn).
+  - Erneutes Einsammeln setzt die Dauer neu; verschiedene Power-ups wirken gleichzeitig.
 - **Hieb, Anker** funktionieren wie auf der Eisscholle.
 - **Ende:** Nach dem letzten Abschuss läuft die Runde noch 1 Sekunde weiter (ohne Schaden), dann kommt der Punktestand. Fallen die letzten beiden im selben Moment, ist es ein Unentschieden.
 
 **Punkte:** 3 für den Rundensieg, 1 für jeden Abschuss (wer den letzten Treffer setzt). Am Matchende zeigt die Statistik **Abschüsse** und **Schaden**. Siege und Punkte zählen wie gewohnt zur Abend-Wertung.
 
-Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Granate, Falle, Brüll-Super, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
+Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Granate, Falle, Brüll-Super, Power-ups, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
 
 ## 7. Mit mehreren Instanzen auf einem PC testen
 
@@ -390,6 +395,7 @@ modes/
     arena_map.gd      Karte (16:9, Eisblöcke, Wände, Startplätze)
     arena_weapons.gd  Fisch-Kanone, Robben-Granate, Eiszapfen-Falle
     arena_roar.gd     Brüll-Super (Laden, Verwundbarkeit, Schallwelle)
+    arena_power_ups.gd Power-ups (Netzteil, scharfe Pizza, Schischa)
     arena_overlay.gd  Lebensbalken, Frostring, Ladering, Fadenkreuz
 ui/                   Intro (Startszene), Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“,
                       Siegerehrung (award_ceremony), Spieler-Porträt (player_portrait.gd)

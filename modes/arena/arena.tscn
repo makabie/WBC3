@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://modes/arena/arena.gd" id="1"]
 [ext_resource type="Script" path="res://modes/arena/arena_map.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://modes/arena/arena_weapons.gd" id="4"]
 [ext_resource type="Script" path="res://modes/arena/arena_overlay.gd" id="5"]
 [ext_resource type="Script" path="res://modes/arena/arena_roar.gd" id="6"]
+[ext_resource type="Script" path="res://modes/arena/arena_power_ups.gd" id="7"]
 
 [node name="Arena" type="Node2D"]
 script = ExtResource("1")
@@ -19,6 +20,10 @@ script = ExtResource("3")
 [node name="Waffen" type="Node2D" parent="."]
 z_index = 4
 script = ExtResource("4")
+
+[node name="PowerUps" type="Node2D" parent="."]
+z_index = 3
+script = ExtResource("7")
 
 [node name="Bruellen" type="Node" parent="."]
 script = ExtResource("6")

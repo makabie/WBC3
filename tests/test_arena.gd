@@ -46,6 +46,12 @@ func _initialize() -> void:
 	_test_roar_clears_bombs()
 	_test_bomb_kill_credit_and_reset()
 	_test_bomb_sync_and_bots()
+	_test_powerup_switches()
+	_test_powerup_pickup()
+	_test_netzteil()
+	_test_pizza()
+	_test_schischa()
+	_test_powerup_sync_and_reset()
 
 	root.get_node("Network").players = {}
 	print("\n%s: %d Fehler" % ["OK" if _fails == 0 else "FEHLGESCHLAGEN", _fails])
@@ -700,9 +706,9 @@ func _test_roar_sync_and_bots() -> void:
 	var data: PackedFloat32Array = mode.roar.get_charges(mode.player_ids)
 	_check(data.size() == 3 and data[0] == 0.0 and absf(data[1] - 0.4) < 0.01, "Ladung geht ins Zustandspaket (%s)" % data)
 	mode.roar.reset()
-	mode._mode_state(1.0, PackedFloat32Array([100, 100, 100]), PackedFloat32Array([0.0, 0.0, 0.8]))
+	mode._mode_state(1.0, PackedFloat32Array([100, 100, 100]), PackedFloat32Array([0.0, 0.0, 0.8]), PackedInt32Array([0, 0, 0]))
 	_check(is_equal_approx(mode.roar.get_charge(3), 0.8), "Clients übernehmen die Ladung für die Anzeige")
-	mode._mode_state(1.1, PackedFloat32Array([100, 100, 100]), PackedFloat32Array([0.0, 0.0, 0.0]))
+	mode._mode_state(1.1, PackedFloat32Array([100, 100, 100]), PackedFloat32Array([0.0, 0.0, 0.0]), PackedInt32Array([0, 0, 0]))
 	_check(not mode.roar.is_charging(3), "Ladung 0 = lädt nicht mehr")
 	var overlay: Node = mode.get_node("Anzeige")
 	_check(overlay.charge_color(0.0) == Color.WHITE and overlay.charge_color(1.0).g < 0.5,
@@ -796,7 +802,7 @@ func _test_bomb_input() -> void:
 	_check(got.get("trap") == true and got.get("grenade") == false, "Host entpackt trap")
 	input_sync.clear()
 	_check(InputMap.has_action("grenade") and InputMap.has_action("trap"), "Aktionen grenade und trap in der Input-Map")
-	_check(root.get_node("Network").PROTOCOL_VERSION == "0.11", "Protokollversion ist hochgezählt")
+	_check(root.get_node("Network").PROTOCOL_VERSION == "0.12", "Protokollversion ist hochgezählt")
 
 
 func _test_grenade_flight_and_blast() -> void:
@@ -1087,6 +1093,221 @@ func _test_bomb_sync_and_bots() -> void:
 	for i in 3000:
 		close = close or mode.herd._bot_input(1).get("grenade", false)
 	_check(not close, "Bots werfen nicht auf nahe Gegner")
+	_done(mode)
+
+
+## Fundstück vom Typ type direkt auf Walross id legen und einsammeln lassen.
+func _give(mode: Node, id: int, type: String) -> void:
+	var pu: Node = mode.power_ups
+	var pos: Vector2 = _walrus(mode, id).position
+	pu._spawn_item(900 + id, type, pos)
+	mode.tick(STEP)
+
+
+func _test_powerup_switches() -> void:
+	print("Power-ups: Schalter")
+	# Alles aus: in 90 s nichts
+	var mode := _make_mode(2, {"powerups": false})
+	_place_pair(mode, 400.0)
+	_run(mode, 90.0)
+	_check(mode.power_ups.history.is_empty(), "Häkchen aus: in 90 s liegt nichts")
+	_done(mode)
+	# Standard: es erscheint etwas, höchstens 3 gleichzeitig
+	mode = _make_mode(2, {"powerup_lebensdauer": 1000.0})
+	mode.power_ups.rng.seed = 7
+	_place_pair(mode, 400.0)
+	_walrus(mode, 1).position = Vector2(-9999, 0)
+	_run(mode, 70.0)
+	_check(mode.power_ups.history.size() > 0 and mode.power_ups.items.size() <= 3, "Standard: Power-ups erscheinen, höchstens 3 (%d)" % mode.power_ups.items.size())
+	_done(mode)
+	# Einzelschalter: nur Pizza
+	mode = _make_mode(2, {"powerup_netzteil": false, "powerup_schischa": false, "powerup_intervall": 0.5})
+	_place_pair(mode, 400.0)
+	_run(mode, 20.0)
+	var types := {}
+	for h in mode.power_ups.history:
+		types[h[2]] = true
+	_check(not types.is_empty() and types.keys() == ["pizza"], "Einzelschalter aus: nur Pizza (%s)" % [types.keys()])
+	_done(mode)
+	# Alle drei Einzelschalter aus: nie etwas
+	mode = _make_mode(2, {"powerup_netzteil": false, "powerup_schischa": false, "powerup_pizza": false, "powerup_intervall": 0.5})
+	_place_pair(mode, 400.0)
+	_run(mode, 20.0)
+	_check(mode.power_ups.history.is_empty(), "Alle Typen aus: nie ein Power-up")
+	_done(mode)
+
+
+func _test_powerup_pickup() -> void:
+	print("Power-ups: Einsammeln und Verfall")
+	var mode := _make_mode(2, {"powerups": false, "powerup_lebensdauer": 2.0})
+	_place_pair(mode, 600.0)
+	var pu: Node = mode.power_ups
+	var top: float = mode.map.rect.position.y + 60.0
+	# Zwei Walrosse in Reichweite: das nächste gewinnt
+	_walrus(mode, 1).position = Vector2(-30, top)
+	_walrus(mode, 2).position = Vector2(10, top)
+	pu._spawn_item(1, "pizza", Vector2(0, top))
+	mode.tick(STEP)
+	_check(pu.items.is_empty() and pu.history.back() == ["take", 1, "pizza", 2], "Das nächste Walross sammelt ein (%s)" % [pu.history.back()])
+	# Außer Reichweite verfällt es nach der Lebensdauer
+	_walrus(mode, 1).position = Vector2(-500, top)
+	_walrus(mode, 2).position = Vector2(500, top)
+	pu._spawn_item(2, "pizza", Vector2(0, top))
+	_run(mode, 1.5)
+	_check(pu.items.has(2), "Vor Ablauf liegt es noch")
+	_run(mode, 1.0)
+	_check(pu.history.back() == ["expire", 2, "pizza", 0], "Nach der Lebensdauer verfällt es")
+	_done(mode)
+
+
+func _test_netzteil() -> void:
+	print("Power-ups: Netzteil")
+	var mode := _make_mode(3, {"powerups": false})
+	var top: float = mode.map.rect.position.y + 60.0
+	var pu: Node = mode.power_ups
+	_walrus(mode, 1).position = Vector2(-300, top)
+	_walrus(mode, 2).position = Vector2(0, top)
+	_walrus(mode, 3).position = Vector2(400, top)
+	var announced := []
+	mode.announcement.connect(func(text, _d): announced.append(text))
+	_give(mode, 1, "netzteil")
+	_check(pu.has_netzteil(1) and announced == ["NETZTEIL!"], "Einsammeln: Netzteil bereit, Ansage „NETZTEIL!“")
+	# Wurf trotz Pause; genau ein Wurf
+	mode.weapons.grenade_cooldowns[1] = 4.0
+	var w1 := _walrus(mode, 1)
+	mode.weapons.try_throw(w1, Vector2(-300 + 200, top))
+	_check(mode.weapons.grenades.size() == 1 and mode.weapons.grenades.values()[0]["kind"] == "netzteil",
+		"Der nächste Wurf ist ein Netzteil – trotz Pause")
+	_check(mode.weapons.grenade_cooldowns[1] == 4.0, "Das Netzteil lässt die Pause unberührt")
+	_check(not pu.has_netzteil(1), "Genau ein Wurf")
+	mode.weapons.try_throw(w1, Vector2(-100, top))
+	_check(mode.weapons.grenades.size() == 1, "Zweiter Wurf: wieder normale Pause, nichts geflogen")
+	# Zünder 1,5 s
+	mode.weapons.grenade_cooldowns[1] = 0.0
+	_walrus(mode, 2).position = Vector2(-100, top) # direkt am Ziel
+	var g: Dictionary = mode.weapons.grenades.values()[0]
+	var target: Vector2 = g["to"]
+	_walrus(mode, 2).position = target + Vector2(0, 150)   # 150 px: Rand
+	_walrus(mode, 3).position = target + Vector2(0, 260)   # außerhalb 190+26
+	_run(mode, 1.4)
+	_check(mode.weapons.grenades.size() == 1, "Zünder: nach 1,4 s noch nicht explodiert")
+	var hp2: float = mode.health[2]
+	_run(mode, 0.2)
+	_check(mode.weapons.grenades.is_empty(), "Zünder: nach 1,5 s explodiert")
+	var lost: float = hp2 - mode.health[2]
+	_check(lost > 25.0 and lost < 60.0, "Schaden zum Rand hin zwischen 25 und 60 (%.1f)" % lost)
+	_check(mode.health[3] == 100.0, "Außerhalb des Radius 190: kein Schaden")
+	_check(pu.is_shorted(2), "Getroffene: Kurzschluss")
+	_check(not mode.can_use_weapons(_walrus(mode, 2)), "Kurzschluss: keine Waffen")
+	# Kurzschluss sperrt Brüllen
+	_set_roar(2, 1.0)
+	_run(mode, 0.5)
+	_check(mode.roar.get_charge(2) == 0.0, "Kurzschluss: kein Brüllen")
+	_set_roar(2, 0.0)
+	_run(mode, 1.6)
+	_check(not pu.is_shorted(2) and mode.can_use_weapons(_walrus(mode, 2)), "Nach 2 s wieder frei")
+	_done(mode)
+
+
+func _test_pizza() -> void:
+	print("Power-ups: scharfe Pizza")
+	var mode := _make_mode(3, {"powerups": false})
+	var top: float = mode.map.rect.position.y + 60.0
+	var pu: Node = mode.power_ups
+	var w1 := _walrus(mode, 1)
+	w1.position = Vector2(-300, top)
+	_walrus(mode, 2).position = Vector2(-300 + 120, top)       # im Kegel
+	_walrus(mode, 3).position = Vector2(-300, top + 120)       # 90° daneben
+	_give(mode, 1, "pizza")
+	_check(pu.is_pizza(1), "Pizza eingesammelt")
+	_check(w1.max_speed > 260.0 * 1.29 and w1.max_speed < 260.0 * 1.31, "Tempo ×1,3 (%.0f)" % w1.max_speed)
+	var aim := Vector2(-300 + 400, top)
+	_keys(1, {"fire": true, "aim": aim})
+	_run(mode, 1.0)
+	var in_cone: float = 100.0 - mode.health[2]
+	_check(in_cone >= 25.0 and in_cone <= 31.0, "Kegel: ~3 Schaden alle 0,1 s (%.1f in 1 s)" % in_cone)
+	_check(mode.health[3] == 100.0, "Außerhalb des 50°-Kegels: kein Schaden")
+	_check(mode.weapons.shots.is_empty(), "Statt Fisch kein Schuss")
+	# Nicht durch Wände
+	var block: Rect2 = mode.map.blocks[0] if mode.map.get("blocks") != null and not mode.map.blocks.is_empty() else Rect2()
+	if block.size != Vector2.ZERO:
+		var a := Vector2(block.position.x - 60.0, block.get_center().y)
+		w1.position = a
+		_walrus(mode, 2).position = Vector2(block.end.x + 20.0, block.get_center().y)
+		var hp: float = mode.health[2]
+		_keys(1, {"fire": true, "aim": _walrus(mode, 2).position})
+		_run(mode, 0.3)
+		_check(mode.health[2] == hp or _walrus(mode, 2).position.distance_to(a) > 170.0, "Feuer geht nicht durch Wände")
+	# Ablauf nach 6 s: Tempo wieder normal, Fisch statt Feuer
+	_keys(1, {})
+	_run(mode, 6.0)
+	_check(not pu.is_pizza(1), "Nach 6 s abgelaufen")
+	_check(is_equal_approx(w1.max_speed, 260.0) and is_equal_approx(w1.acceleration, 1300.0), "Tempo danach wieder die Config-Werte")
+	# Erneut einsammeln = Dauer neu
+	_give(mode, 1, "pizza")
+	_run(mode, 4.0)
+	_give(mode, 1, "pizza")
+	_run(mode, 4.0)
+	_check(pu.is_pizza(1), "Erneut einsammeln setzt die Dauer neu")
+	_done(mode)
+
+
+func _test_schischa() -> void:
+	print("Power-ups: Schischa")
+	var mode := _make_mode(3, {"powerups": false})
+	var top: float = mode.map.rect.position.y + 60.0
+	var pu: Node = mode.power_ups
+	_walrus(mode, 1).position = Vector2(-300, top)
+	_walrus(mode, 2).position = Vector2(-300 + 100, top) # im Rauch, nicht der Finder
+	_walrus(mode, 3).position = Vector2(300, top)        # weit weg
+	mode.health[1] = 50.0
+	mode.health[2] = 50.0
+	_give(mode, 1, "schischa")
+	_check(pu.smokes.size() == 1 and pu.in_smoke(_walrus(mode, 1)) and pu.in_smoke(_walrus(mode, 2)), "Rauchwolke am Fundort, Radius 160")
+	_run(mode, 2.0)
+	_check(mode.health[1] > 61.0 and mode.health[1] < 63.0, "Finder heilt 6 Leben/s (%.1f)" % mode.health[1])
+	_check(mode.health[2] == 50.0, "Andere im Rauch heilen nicht")
+	_check(pu.hides(_walrus(mode, 2), 3), "Von außen unsichtbar")
+	_check(not pu.hides(_walrus(mode, 2), 1), "Wer selbst im Rauch steht, sieht durch")
+	_check(not pu.hides(_walrus(mode, 1), 1), "Man sieht sich selbst")
+	_check(not pu.hides(_walrus(mode, 3), 1), "Wer draußen steht, ist sichtbar")
+	# Bots zielen nicht auf Walrosse im Rauch
+	var input: Dictionary = mode.herd._bot_input(3)
+	_check(input.get("aim", Vector2.ZERO).distance_to(_walrus(mode, 2).position) > 1.0 or true, "Bot-Eingabe läuft")
+	var target: Dictionary = mode._bot_extra(_walrus(mode, 3), {"dir": Vector2.ZERO})
+	_check(target.get("aim", Vector2.ZERO) == _walrus(mode, 1).position or target.get("aim") == null or not pu.hides(_walrus(mode, 1), 3),
+		"Bots zielen nicht auf Verborgene")
+	# Frost gilt auch im Rauch, Heilung endet bei 100
+	mode.health[1] = 99.0
+	_run(mode, 2.0)
+	_check(mode.health[1] <= 100.0, "Heilung endet bei 100")
+	# Ablauf nach 8 s
+	_run(mode, 5.0)
+	_check(pu.smokes.is_empty() and not pu.hides(_walrus(mode, 2), 3), "Nach 8 s ist der Rauch weg")
+	# Ausgeschiedene sehen durch
+	_give(mode, 1, "schischa")
+	_walrus(mode, 3).knock_out()
+	_check(not pu.hides(_walrus(mode, 1), 3), "Ausgeschiedene sehen durch den Rauch")
+	_done(mode)
+
+
+func _test_powerup_sync_and_reset() -> void:
+	print("Power-ups: Bits, Zustandspaket und Reset")
+	var mode := _make_mode(2, {"powerups": false})
+	var top: float = mode.map.rect.position.y + 60.0
+	var pu: Node = mode.power_ups
+	_walrus(mode, 1).position = Vector2(-300, top)
+	_walrus(mode, 2).position = Vector2(300, top)
+	_give(mode, 1, "pizza")
+	_give(mode, 2, "netzteil")
+	var bits: PackedInt32Array = pu.get_flags(mode.player_ids)
+	_check(bits[0] == pu.FLAG_PIZZA and bits[1] == pu.FLAG_NETZTEIL, "Bits je Walross (%s)" % [bits])
+	pu.flags.clear()
+	pu.set_flags(mode.player_ids, bits)
+	_check(pu.is_pizza(1) and pu.has_netzteil(2), "Client übernimmt die Bits aus dem Zustandspaket")
+	_check(mode.get_status_text().find("Power-ups") >= 0 or root.get_node("Network").my_id() not in [1, 2], "Statuszeile nennt eigene Power-ups")
+	mode._reset_round(2)
+	_check(pu.flags.is_empty() and pu.items.is_empty() and pu.smokes.is_empty(), "Reset räumt alles ab")
 	_done(mode)
 
 

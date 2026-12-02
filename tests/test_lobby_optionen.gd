@@ -21,11 +21,19 @@ func _initialize() -> void:
 		"Eisscholle deklariert das Häkchen „zufallsevents“")
 	_check(options.size() >= 3 and options[2]["key"] == "powerups" and not options[2].has("werte"),
 		"Eisscholle deklariert das Häkchen „powerups“")
+	var arena_options: Array = registry.get_lobby_options("arena")
+	_check(arena_options.size() == 1 and arena_options[0]["key"] == "powerups" and not arena_options[0].has("werte"),
+		"Arena deklariert das Häkchen „powerups“")
 	_check(registry.get_lobby_options("gibt_es_nicht").is_empty(), "Unbekannter Modus hat keine Optionen")
 
 	# --- Standardwerte ---
 	_check(registry.default_options("eisscholle") == {"scholle": "klassisch", "zufallsevents": true, "powerups": true},
 		"Standard ist der Wert aus dem Abschnitt (%s)" % registry.default_options("eisscholle"))
+
+	_check(registry.default_options("arena") == {"powerups": true}, "Arena: Power-ups standardmäßig an")
+	var arena_off: Dictionary = registry.effective_settings("arena", {"powerups": false}, "")
+	_check(arena_off.get("powerups") == false and arena_off.get("powerup_pizza") == true,
+		"Arena: Häkchen aus, Einzelschalter bleiben in der Config")
 
 	# --- Prüfung ---
 	_check(registry.is_valid_option("eisscholle", "scholle", "donut"), "Donut ist erlaubt")

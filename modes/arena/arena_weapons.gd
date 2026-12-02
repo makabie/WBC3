@@ -124,10 +124,13 @@ func tick(delta: float) -> void:
 
 ## Host: Walross w wirft eine Granate Richtung aim. true = geworfen.
 func try_throw(w: Walrus, aim: Vector2) -> bool:
-	if grenade_cooldowns.get(w.peer_id, 0.0) > 0.0:
+	# Ein Netzteil geht unabhängig von der Pause und lässt sie unberührt
+	var kind := "robbe"
+	if arena.power_ups.take_netzteil(w.peer_id):
+		kind = "netzteil"
+	elif grenade_cooldowns.get(w.peer_id, 0.0) > 0.0:
 		return false
-	grenade_cooldowns[w.peer_id] = float(arena.get_setting("granate_pause", 5.0))
-	arena.throw_grenade(_next_id, "robbe", w.position, grenade_target(w.position, aim), w.peer_id)
+	arena.throw_grenade(_next_id, kind, w.position, grenade_target(w.position, aim), w.peer_id)
 	_next_id += 1
 	return true
 
@@ -180,10 +183,12 @@ func _tick_grenades(delta: float) -> void:
 ## von Mitte → Rand, Stoß vom Mittelpunkt weg. Der Werfer nimmt halben Schaden.
 func _explode(id: int, g: Dictionary) -> void:
 	var center: Vector2 = g["to"]
-	var radius := float(arena.get_setting("granate_radius", 110.0))
-	var near := float(arena.get_setting("granate_schaden_mitte", 35.0))
-	var far := float(arena.get_setting("granate_schaden_rand", 15.0))
-	var push := float(arena.get_setting("granate_stoss", 350.0))
+	var netzteil: bool = g["kind"] == "netzteil"
+	var prefix := "netzteil" if netzteil else "granate"
+	var radius := float(arena.get_setting(prefix + "_radius", 190.0 if netzteil else 110.0))
+	var near := float(arena.get_setting(prefix + "_schaden_mitte", 60.0 if netzteil else 35.0))
+	var far := float(arena.get_setting(prefix + "_schaden_rand", 25.0 if netzteil else 15.0))
+	var push := float(arena.get_setting(prefix + "_stoss", 500.0 if netzteil else 350.0))
 	var owner_id: int = g["owner"]
 	arena.explode_grenade(id, g["kind"], center)
 	for w: Walrus in arena.herd.get_alive_walruses():
@@ -196,7 +201,9 @@ func _explode(id: int, g: Dictionary) -> void:
 			amount *= 0.5
 		var dir := offset.normalized() if dist > 0.1 else Vector2.RIGHT
 		w.receive_push(dir * push, owner_id)
-		arena.deal_damage(w, amount, owner_id, "Robben-Granate")
+		arena.deal_damage(w, amount, owner_id, "Netzteil" if netzteil else "Robben-Granate")
+		if netzteil:
+			arena.power_ups.short_circuit(w.peer_id)
 
 
 func _tick_traps(delta: float) -> void:
@@ -282,8 +289,10 @@ func remove_shot(id: int) -> void:
 
 func add_grenade(id: int, kind: String, from: Vector2, to: Vector2, owner_id: int) -> void:
 	grenades[id] = {"from": from, "to": to, "owner": owner_id, "kind": kind, "age": 0.0,
-		"time": maxf(float(arena.get_setting("granate_flugzeit", 0.8)), 0.05), "pos": from}
-	grenade_cooldowns[owner_id] = float(arena.get_setting("granate_pause", 5.0))
+		"time": maxf(float(arena.get_setting("netzteil_zuender", 1.5) if kind == "netzteil"
+			else arena.get_setting("granate_flugzeit", 0.8)), 0.05), "pos": from}
+	if kind != "netzteil":
+		grenade_cooldowns[owner_id] = float(arena.get_setting("granate_pause", 5.0))
 
 
 ## Granate weg: explodiert (kind "robbe") oder gelöscht (kind "aus").
@@ -389,12 +398,37 @@ func _draw_grenade(g: Dictionary) -> void:
 	var ground: Vector2 = g["pos"]
 	var lifted := ground + Vector2(0, -arc_height(progress))
 	var col := Network.player_color(g["owner"])
-	var blast := float(arena.get_setting("granate_radius", 110.0))
+	var netzteil: bool = g["kind"] == "netzteil"
+	var blast := float(arena.get_setting("netzteil_radius", 190.0) if netzteil
+		else arena.get_setting("granate_radius", 110.0))
 	draw_arc(g["to"], blast, 0.0, TAU, 48, Color(col, 0.25 + 0.3 * progress), 2.0, true)
 	draw_circle(ground, 9.0, Color(0, 0, 0, 0.3))
+	if netzteil:
+		_draw_netzteil(lifted, col, g["age"])
+		return
 	draw_circle(lifted, 12.0, Color(0.35, 0.3, 0.28))
 	draw_circle(lifted + Vector2(-3, -3), 4.0, Color(0.6, 0.55, 0.5))
 	draw_arc(lifted, 12.0, 0.0, TAU, 20, col, 2.5, true)
+
+
+## Qualmender Kasten mit Lüfter, Funken und Blitz.
+func _draw_netzteil(pos: Vector2, col: Color, age: float) -> void:
+	var box := Rect2(pos + Vector2(-15, -11), Vector2(30, 22))
+	draw_rect(box, Color(0.3, 0.32, 0.36))
+	draw_rect(box, col, false, 2.5)
+	draw_circle(pos, 7.0, Color(0.15, 0.15, 0.18))
+	var spin := age * 25.0
+	for i in 3:
+		var a := spin + i * TAU / 3.0
+		draw_line(pos, pos + Vector2.from_angle(a) * 6.5, Color(0.7, 0.75, 0.8), 2.0)
+	for i in 3:
+		var puff := pos + Vector2(sin(age * 6.0 + i * 2.0) * 5.0, -16.0 - i * 9.0 - fmod(age * 20.0, 9.0))
+		draw_circle(puff, 4.0 + i, Color(0.25, 0.25, 0.28, 0.5 - i * 0.12))
+	if fmod(age, 0.2) < 0.1:
+		var a := age * 50.0
+		var p := pos + Vector2.from_angle(a) * 13.0
+		draw_polyline(PackedVector2Array([p, p + Vector2(4, -6), p + Vector2(-2, -3), p + Vector2(3, -11)]),
+			Color(1.0, 0.95, 0.4), 2.0)
 
 
 ## Ein fliegender Fisch: silbriger Körper, Schwanzflosse, Auge – der Rand in

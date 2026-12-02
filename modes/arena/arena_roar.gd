@@ -100,6 +100,10 @@ func tick(delta: float) -> void:
 		if charge > 0.0 and w.slip_time > 0.0:
 			_abort(w) # Ausrutschen bricht das Laden ab
 			continue
+		if arena.power_ups.is_shorted(id):
+			if charge > 0.0:
+				_abort(w) # Kurzschluss: kein Brüllen
+			continue
 		var input := InputSync.get_input(id)
 		var roar := clampf(float(input.get("roar", 0.0)), 0.0, 1.0)
 		if roar <= 0.0:
