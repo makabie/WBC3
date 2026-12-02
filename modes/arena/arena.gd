@@ -9,9 +9,15 @@ extends GameMode
 ##  60 s   Frostring: ein Kreis schrumpft in 45 s auf null, außerhalb kostet
 ##         es Leben – so endet jede Runde
 ##
+## Robben-Granate (rechte Maustaste) und Eiszapfen-Falle (Q) leben in
+## arena_weapons.gd; beide wirken einmal pro Tastendruck (Flanke).
+##
 ## Brüll-Super (arena_roar.gd): E halten oder ins Mikro brüllen lädt, wer
 ## lädt, steht still und nimmt mehr Schaden; Loslassen löst eine Schallwelle
 ## aus. Der normale Battle Cry (Druckwelle der Herde) ruht hier.
+##
+## Power-ups (arena_power_ups.gd): Netzteil, scharfe Pizza und Schischa
+## liegen als Fundstücke in der Arena; der Zustand gehört der Arena.
 ##
 ## Punkte: Rundensieg + je ein Punkt pro Abschuss.
 ## Aller Schaden läuft durch deal_damage(). Das Rundenende prüft
@@ -29,6 +35,12 @@ const CAMERA_MARGIN := 70.0
 const BOT_ROAR_DISTANCE := 300.0
 ## … und dann mit dieser Wahrscheinlichkeit pro Tick
 const BOT_ROAR_CHANCE := 0.01
+## Bots werfen auf Gegner in diesem Abstand (Pixel) …
+const BOT_GRENADE_MIN := 200.0
+const BOT_GRENADE_MAX := 420.0
+## … und tun das mit dieser Wahrscheinlichkeit pro Tick; Fallen noch seltener
+const BOT_GRENADE_CHANCE := 0.01
+const BOT_TRAP_CHANCE := 0.002
 
 ## Sekunden seit Rundenbeginn
 var elapsed := 0.0
@@ -51,10 +63,13 @@ var _gone: Dictionary = {}
 var _clock_stopped := false
 ## Bots: Peer-ID → { "until": Rundenzeit, "strength": Brüllstärke }
 var _bot_roars: Dictionary = {}
+## Host: Peer-ID → Tasten (grenade/trap) im letzten Tick, für die Flanke
+var _prev_keys: Dictionary = {}
 
 @onready var map: ArenaMap = $Karte
 @onready var weapons: ArenaWeapons = $Waffen
 @onready var roar: ArenaRoar = $Bruellen
+@onready var power_ups: ArenaPowerUps = $PowerUps
 @onready var camera: Camera2D = $Kamera
 
 
@@ -159,20 +174,33 @@ func get_status_text() -> String:
 		text += "\nAusgeschieden – du schaust zu."
 	if me and me.alive and roar.is_charging(me.peer_id):
 		text += "  ·  BRÜLLEN %d %% – verwundbar!" % roundi(roar.get_charge(me.peer_id) * 100.0)
+	var bonus := power_ups.own_status_text()
+	if bonus != "":
+		text += "\n" + bonus
 	return text
 
 
 func get_abilities() -> Array[Dictionary]:
 	var me: Walrus = herd.get_walrus(Network.my_id()) if herd else null
 	var flags := me.flags if me and me.alive else 0
-	var busy := flags & (Walrus.FLAG_ROAR | Walrus.FLAG_SLIP | Walrus.FLAG_ANCHOR) != 0
+	var shorted := power_ups.is_shorted(Network.my_id())
+	var busy := shorted or flags & (Walrus.FLAG_ROAR | Walrus.FLAG_SLIP | Walrus.FLAG_ANCHOR) != 0
+	var armed := power_ups.has_netzteil(Network.my_id())
 	return [
-		{"key": "fire", "label": "Fisch [LMB]", "ready": flags & Walrus.FLAG_ALIVE != 0 and not busy},
+		{"key": "fire", "label": "Feuer [LMB]" if power_ups.is_pizza(Network.my_id()) else "Fisch [LMB]", "ready": flags & Walrus.FLAG_ALIVE != 0 and not busy},
+		{"key": "grenade", "label": "Netzteil [RMB]" if armed else "Granate [RMB]",
+			"ready": flags & Walrus.FLAG_ALIVE != 0 and not busy and (armed or _off_cooldown("granate"))},
+		{"key": "trap", "label": "Falle [Q]",
+			"ready": flags & Walrus.FLAG_ALIVE != 0 and not busy and _off_cooldown("falle")},
 		{"key": "sprint", "label": "Sprint [Leertaste]", "ready": flags & Walrus.FLAG_SPRINT_READY != 0},
 		{"key": "tusk", "label": "Hieb [F]", "ready": flags & Walrus.FLAG_TUSK_READY != 0},
 		{"key": "anchor", "label": "Anker [Shift]", "ready": flags & Walrus.FLAG_ANCHOR_READY != 0},
 		{"key": "cry", "label": "Brüll-Super [E / Mikro]", "ready": flags & Walrus.FLAG_CRY_READY != 0},
 	]
+
+
+func _off_cooldown(kind: String) -> bool:
+	return weapons.cooldown_left(kind, Network.my_id()) <= 0.0
 
 
 ## HUD-Balken: eigene Super-Ladung, solange geladen wird.
@@ -196,6 +224,7 @@ func _physics_process(delta: float) -> void:
 			elapsed += delta
 		_update_frost_radius()
 		weapons.advance(delta)
+		power_ups.advance(delta)
 		return
 	if _running:
 		tick(delta)
@@ -206,6 +235,7 @@ func _physics_process(delta: float) -> void:
 func tick(delta: float) -> void:
 	elapsed += delta
 	_update_frost(delta)
+	power_ups.tick(delta)
 	roar.tick(delta)
 	_update_weapons(delta)
 	_check_round_over()
@@ -243,14 +273,30 @@ func _update_frost(delta: float) -> void:
 ## Darf das Walross gerade eine Waffe benutzen?
 func can_use_weapons(w: Walrus) -> bool:
 	return w.alive and w.controls_enabled and w.roar_time <= 0.0 \
-		and w.slip_time <= 0.0 and w.anchor_time <= 0.0
+		and w.slip_time <= 0.0 and w.anchor_time <= 0.0 \
+		and not power_ups.is_shorted(w.peer_id)
 
 
 func _update_weapons(delta: float) -> void:
 	for w in herd.get_alive_walruses():
 		var input := InputSync.get_input(w.peer_id)
 		if input.get("fire", false) and can_use_weapons(w):
-			weapons.try_fire(w, map.clamp_point(input.get("aim", w.position)))
+			var aim := map.clamp_point(input.get("aim", w.position))
+			# Scharfe Pizza: Feuerspucken statt Fisch
+			if power_ups.is_pizza(w.peer_id):
+				power_ups.try_flame(w, aim)
+			else:
+				weapons.try_fire(w, aim)
+		# Granate und Falle: nur beim Tastendruck (Flanke), nicht beim Halten
+		var prev: Dictionary = _prev_keys.get(w.peer_id, {})
+		var grenade: bool = input.get("grenade", false)
+		var trap: bool = input.get("trap", false)
+		if can_use_weapons(w):
+			if grenade and not prev.get("grenade", false):
+				weapons.try_throw(w, map.clamp_point(input.get("aim", w.position)))
+			if trap and not prev.get("trap", false):
+				weapons.try_place_trap(w)
+		_prev_keys[w.peer_id] = {"grenade": grenade, "trap": trap}
 	weapons.tick(delta)
 
 
@@ -318,12 +364,30 @@ func _send_state(delta: float) -> void:
 	var data := PackedFloat32Array()
 	for id in player_ids:
 		data.append(health.get(id, 0.0))
-	_mode_state.rpc(elapsed, data, roar.get_charges(player_ids))
+	_mode_state.rpc(elapsed, data, roar.get_charges(player_ids), power_ups.get_flags(player_ids))
 
 
 ## Host: Schuss an alle verteilen (von ArenaWeapons).
 func spawn_shot(id: int, start: Vector2, velocity: Vector2, owner_id: int) -> void:
 	_spawn_shot.rpc(id, start, velocity, owner_id)
+
+
+## Host: Granate (kind „robbe“ oder „netzteil“) bei allen starten.
+func throw_grenade(id: int, kind: String, from: Vector2, to: Vector2, owner_id: int) -> void:
+	_throw.rpc(id, kind, from, to, owner_id)
+
+
+## Host: Granate explodiert bei allen (kind „aus“ = von der Schallwelle gelöscht).
+func explode_grenade(id: int, kind: String, pos: Vector2) -> void:
+	_explode.rpc(id, kind, pos)
+
+
+func place_trap(id: int, pos: Vector2, owner_id: int) -> void:
+	_place_trap.rpc(id, pos, owner_id)
+
+
+func remove_trap(id: int, triggered: bool) -> void:
+	_remove_trap.rpc(id, triggered)
 
 
 ## Host: Schuss bei allen entfernen; pos = echter Endpunkt, hit = Walross getroffen.
@@ -347,7 +411,7 @@ func _bot_home(_pos: Vector2) -> Dictionary:
 func _bot_extra(w: Walrus, input: Dictionary) -> Dictionary:
 	var target: Walrus = null
 	for other in herd.get_alive_walruses():
-		if other != w and (target == null
+		if other != w and not power_ups.hides(other, w.peer_id) and (target == null
 				or w.position.distance_to(other.position) < w.position.distance_to(target.position)):
 			target = other
 	if target == null:
@@ -356,6 +420,10 @@ func _bot_extra(w: Walrus, input: Dictionary) -> Dictionary:
 	result["aim"] = target.position
 	result["fire"] = w.position.distance_to(target.position) < 500.0 \
 		and not map.hits_wall(w.position, target.position, weapons.shot_radius())
+	var dist := w.position.distance_to(target.position)
+	result["grenade"] = dist >= BOT_GRENADE_MIN and dist <= BOT_GRENADE_MAX \
+		and randf() < BOT_GRENADE_CHANCE
+	result["trap"] = randf() < BOT_TRAP_CHANCE
 	result["roar"] = _bot_roar(w, w.position.distance_to(target.position))
 	result["roar_db"] = 0.0
 	return result
@@ -390,7 +458,9 @@ func _reset_round(new_round_number: int) -> void:
 	_reset_health()
 	weapons.reset()
 	roar.reset()
+	power_ups.reset()
 	_bot_roars.clear()
+	_prev_keys.clear()
 	Engine.time_scale = 1.0
 	if new_round_number > 0:
 		round_number = new_round_number
@@ -411,6 +481,52 @@ func _remove_shot(id: int, pos: Vector2, hit: bool) -> void:
 		RingEffect.spawn(self, pos, 22.0, Color(1, 0.6, 0.3), 0.25, 1, 3.0)
 	else:
 		RingEffect.spawn(self, pos, 12.0, Color(0.9, 0.95, 1), 0.2, 1, 2.0)
+
+
+## Host → alle: Granate fliegt los (kind „robbe“ oder „netzteil“).
+@rpc("authority", "reliable", "call_local")
+func _throw(id: int, kind: String, from: Vector2, to: Vector2, owner_id: int) -> void:
+	weapons.add_grenade(id, kind, from, to, owner_id)
+	if kind == "netzteil":
+		Sfx.play("netzteil", -4.0)
+	else:
+		Sfx.play("robbe", -4.0) # „Ork!“
+
+
+## Host → alle: Granate ist explodiert (kind „aus“: gelöscht, ohne Knall).
+@rpc("authority", "reliable", "call_local")
+func _explode(id: int, kind: String, pos: Vector2) -> void:
+	weapons.remove_grenade(id)
+	if kind == "aus":
+		RingEffect.spawn(self, pos, 20.0, Color(0.9, 0.95, 1), 0.25, 1, 2.0)
+		return
+	if kind == "netzteil":
+		var big := float(get_setting("netzteil_radius", 190.0))
+		Sfx.play("explosion", -2.0)
+		RingEffect.spawn(self, pos, big, Color(0.5, 0.8, 1.0), 0.45, 3, 6.0)
+		RingEffect.spawn(self, pos, big * 0.5, Color(1, 1, 0.8), 0.3, 1, 10.0)
+		return
+	var radius := float(get_setting("granate_radius", 110.0))
+	Sfx.play("explosion", -2.0)
+	RingEffect.spawn(self, pos, radius, Color(1, 0.55, 0.2), 0.4, 2, 6.0)
+	RingEffect.spawn(self, pos, radius * 0.5, Color(1, 0.9, 0.5), 0.3, 1, 8.0)
+
+
+## Host → alle: Falle gelegt.
+@rpc("authority", "reliable", "call_local")
+func _place_trap(id: int, pos: Vector2, owner_id: int) -> void:
+	weapons.add_trap(id, pos, owner_id)
+	Sfx.play("falle", -8.0)
+
+
+## Host → alle: Falle weg (ausgelöst, abgelaufen, verdrängt oder gelöscht).
+@rpc("authority", "reliable", "call_local")
+func _remove_trap(id: int, triggered: bool) -> void:
+	var trap: Dictionary = weapons.traps.get(id, {})
+	weapons.remove_trap(id)
+	if triggered and not trap.is_empty():
+		Sfx.play("rutschen", -4.0)
+		RingEffect.spawn(self, trap["pos"], 40.0, Color(0.7, 0.9, 1.0), 0.35, 2, 4.0)
 
 
 ## Host → alle: ein Walross ist ausgeschaltet.
@@ -437,7 +553,8 @@ func _finish_round(end_elapsed: float, winner_id: int) -> void:
 
 
 @rpc("authority", "unreliable_ordered")
-func _mode_state(new_elapsed: float, health_data: PackedFloat32Array, charge_data: PackedFloat32Array) -> void:
+func _mode_state(new_elapsed: float, health_data: PackedFloat32Array, charge_data: PackedFloat32Array,
+		power_data: PackedInt32Array) -> void:
 	if _clock_stopped:
 		return # Paket kam nach dem Rundenende an
 	elapsed = new_elapsed
@@ -445,3 +562,4 @@ func _mode_state(new_elapsed: float, health_data: PackedFloat32Array, charge_dat
 	for i in mini(health_data.size(), player_ids.size()):
 		health[player_ids[i]] = health_data[i]
 	roar.set_charges(player_ids, charge_data)
+	power_ups.set_flags(player_ids, power_data)

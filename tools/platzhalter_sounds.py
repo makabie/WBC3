@@ -109,3 +109,15 @@ save("treffer", mix(noise(0.12, 0.001, 0.1, 0.5),
                     tone(lambda t: 220 - t * 600, 0.12, math.sin, 0.001, 0.1)))  # nasses Klatschen
 save("ko", sum((tone(lambda t, f=f: f * (1 - 0.4 * t), 0.22, saw, 0.005, 0.12) for f in (440, 330, 220)), []))  # „Wäh-wäh-wääh“
 save("laden", tone(lambda t: 90 + t * 260, 0.5, saw, 0.05, 0.15, vibrato=0.04))  # anschwellendes Grollen beim Super-Laden
+# Robben-Granate und Eiszapfen-Falle
+save("explosion", mix(noise(0.6, 0.002, 0.5, 0.5),
+                      tone(lambda t: 140 * math.exp(-t * 4) + 40, 0.5, saw, 0.002, 0.4)))  # dumpfer Knall
+save("falle", sum((tone(lambda t, f=f: f - t * 600, 0.07, math.sin, 0.002, 0.04) for f in (1800, 2400)), []))  # „Klirr!“ der Eiszapfen
+# Arena-Power-ups
+save("bonus", sum((tone(lambda t, f=f: f, 0.07, math.sin, 0.003, 0.04) for f in (523, 659, 784, 1047)), []))  # „Ding-ding!“ beim Aufheben
+save("netzteil", mix(noise(0.45, 0.01, 0.3, 0.9),
+                     tone(lambda t: 3000 - t * 2500, 0.4, saw, 0.002, 0.3)))  # Surren und Knistern des Netzteils
+save("feuer", mix(noise(0.5, 0.05, 0.4, 0.25),
+                  tone(lambda t: 120 + t * 60, 0.5, saw, 0.05, 0.3, vibrato=0.1)))  # Fauchen der scharfen Pizza
+save("blubbern", sum((tone(lambda t, f=f: f + t * 300, 0.1, math.sin, 0.01, 0.07) + [0.0] * 800
+                      for f in (180, 240, 210)), []))  # Blubbern der Wasserpfeife
