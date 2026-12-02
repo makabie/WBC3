@@ -8,7 +8,9 @@ extends Node
 ##
 ## Zielen und Feuern (modusneutral, z. B. für die Arena): „aim“ ist der
 ## Zielpunkt der Maus in Weltkoordinaten, „fire“ die linke Maustaste.
-## Modi, die das nicht brauchen, ignorieren beides einfach. Eingaben ohne
+## „grenade“ (rechte Maustaste) und „trap“ (Q) sind Tasten wie „fire“; der
+## Modus wertet sie als Flanke aus. Modi, die das nicht brauchen, ignorieren
+## alles davon einfach. Eingaben ohne
 ## diese Schlüssel (Bots, Tests) sind erlaubt – also immer mit
 ## input.get("fire", false) bzw. input.get("aim", Vector2.ZERO) lesen.
 ##
@@ -34,13 +36,15 @@ const KEY_CRY_LEVEL3_HOLD := 0.9
 const KEY_ROAR := 0.7
 
 const EMPTY_INPUT := {"dir": Vector2.ZERO, "sprint": false, "tusk": false, "anchor": false,
-	"aim": Vector2.ZERO, "fire": false, "roar": 0.0, "roar_db": 0.0}
+	"aim": Vector2.ZERO, "fire": false, "grenade": false, "trap": false, "roar": 0.0, "roar_db": 0.0}
 
 # Bits der Tasten im Netzwerkpaket (siehe _pack_buttons)
 const BUTTON_SPRINT := 1
 const BUTTON_TUSK := 2
 const BUTTON_ANCHOR := 4
 const BUTTON_FIRE := 8
+const BUTTON_GRENADE := 16
+const BUTTON_TRAP := 32
 
 ## Nur während eines Matches true. Sonst wird nichts gesendet.
 var active := false
@@ -108,6 +112,8 @@ func _read_keyboard() -> Dictionary:
 		"anchor": Input.is_action_pressed("anchor"),
 		"aim": _mouse_world_position(),
 		"fire": Input.is_action_pressed("fire"),
+		"grenade": Input.is_action_pressed("grenade"),
+		"trap": Input.is_action_pressed("trap"),
 		"roar": _local_roar() if hold_roar else 0.0,
 		"roar_db": _local_roar_db() if hold_roar else 0.0,
 	}
@@ -161,6 +167,8 @@ func _pack_buttons(input: Dictionary) -> int:
 	if input.get("tusk", false): buttons |= BUTTON_TUSK
 	if input.get("anchor", false): buttons |= BUTTON_ANCHOR
 	if input.get("fire", false): buttons |= BUTTON_FIRE
+	if input.get("grenade", false): buttons |= BUTTON_GRENADE
+	if input.get("trap", false): buttons |= BUTTON_TRAP
 	return buttons
 
 
@@ -185,6 +193,8 @@ func _receive_input(dir: Vector2, buttons: int, aim: Vector2, roar: float = 0.0,
 		"anchor": buttons & BUTTON_ANCHOR != 0,
 		"aim": aim,
 		"fire": buttons & BUTTON_FIRE != 0,
+		"grenade": buttons & BUTTON_GRENADE != 0,
+		"trap": buttons & BUTTON_TRAP != 0,
 		"roar": roar,
 		"roar_db": roar_db,
 	}

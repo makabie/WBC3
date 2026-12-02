@@ -100,6 +100,8 @@ Am Schluss stehen Podest und alle Preise gemeinsam auf dem Schirm. Der Host brin
 | Vollbild | **F11** | an/aus | – |
 | Intro überspringen | **beliebige Taste** (außer F11) oder Mausklick | direkt ins Hauptmenü | – |
 | Fisch-Kanone (nur Arena) | **linke Maustaste** halten, zielen mit der **Maus** | Fisch-Schuss zum Mauszeiger | 0,35 s |
+| Robben-Granate (nur Arena) | **rechte Maustaste** (einmal pro Druck) | Bogenwurf zum Mauszeiger, Explosion | 5 s |
+| Eiszapfen-Falle (nur Arena) | **Q** | Falle unter dir legen | 6 s |
 | Brüll-Super (nur Arena, statt Battle Cry) | **E** halten oder ins **Mikrofon** brüllen, loslassen | Lädt auf – je lauter und länger, desto schneller; Schallwelle in drei Stufen | 6 s |
 | Match verlassen | **Esc** zweimal | | – |
 
@@ -182,6 +184,8 @@ Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung
 - **Leben:** Jedes Walross hat **100 Lebenspunkte** (Balken über dem Kopf, eigene Zahl oben links). Wer auf null ist, scheidet aus und schaut bis zum Rundenende zu – Wiederbelebung gibt es erst in der nächsten Runde.
 - **Zielen:** Das Walross schaut immer zum **Mauszeiger** (Fadenkreuz), auch im Stehen. Laufen mit **WASD**, der **Sprint** geht in Laufrichtung.
 - **Fisch-Kanone:** **Linke Maustaste** halten – alle 0,35 s fliegt ein Fisch (10 Schaden, kleiner Stoß, Reichweite 870 Pixel). Fische fliegen nicht durch Eisblöcke, und man trifft sich nie selbst. Beim Ausrutschen, Ankern und Brüllen schießt man nicht.
+- **Robben-Granate:** **Rechte Maustaste** (einmal pro Druck, 5 s Pause) – das Walross ruft „Ork!“ und wirft eine Granate im Bogen über Hindernisse zum Mauszeiger (höchstens 420 Pixel weit). Nach 0,8 s explodiert sie: im Radius 110 gibt es **35 Schaden in der Mitte, 15 am Rand** und einen Stoß – auch hinter Wänden. Der Werfer selbst nimmt nur den halben Schaden.
+- **Eiszapfen-Falle:** **Q** (6 s Pause) legt unter dir eine Falle. Nach 1 s ist sie scharf und hält 25 s; höchstens 2 pro Spieler (die älteste verschwindet). Gegner im Umkreis von 34 Pixeln nehmen **25 Schaden** und **rutschen 1,2 s aus**. Die eigene Falle wirkt nie; Gegner sehen sie nur blass. Granaten und Fallen verschwinden am Rundenende, und die **Schallwelle des Brüll-Supers löscht gegnerische Granaten und Fallen** im Radius.
 - **Eis:** In der Arena ist das Eis griffig – die Walrosse sind flinker und rutschen kaum.
 - **Frostring:** Ab **Sekunde 60** zieht sich ein Frostkreis um die Mitte zusammen; nach 45 Sekunden (Sekunde 105) ist die sichere Zone weg. Außerhalb kostet es **8 Leben pro Sekunde**. So endet jede Runde.
 - **Brüll-Super** (statt des normalen Battle Cry): **E halten** oder ins **Mikrofon brüllen** lädt einen Super auf – je **lauter und länger**, desto schneller. Bei Urschrei-Lautstärke ist er nach 2,5 s voll, per Taste E nach gut 3,5 s, beim leisen Grunzen nach rund 6 s. Ein wachsender Ring um das Walross zeigt allen die Ladung (weiß → gelb → rot), unten im HUD läuft der eigene Balken.
@@ -201,7 +205,7 @@ Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung
 
 **Punkte:** 3 für den Rundensieg, 1 für jeden Abschuss (wer den letzten Treffer setzt). Am Matchende zeigt die Statistik **Abschüsse** und **Schaden**. Siege und Punkte zählen wie gewohnt zur Abend-Wertung.
 
-Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Brüll-Super, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
+Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Granate, Falle, Brüll-Super, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
 
 ## 7. Mit mehreren Instanzen auf einem PC testen
 
@@ -259,7 +263,8 @@ rem Zufallsevents: Schalter, Takt 16–24 s, Orca/Schneesturm/Robben auf allen S
 rem Power-ups: Schalter, Auslegen auf allen Schollen, Einsammeln, alle vier Wirkungen, Ablauf nach 8 s
 %GODOT% --headless --path . -s res://tests/test_powerups.gd
 rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reichweite), Abschuss, Doppel-K.-o., Frostring, Bots, Zielen,
-rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle)
+rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle),
+rem        Robben-Granate und Eiszapfen-Falle (Flanke, Pausen, Schaden, Stoß, Höchstzahl, Lebensdauer, Löschen per Schallwelle, Rundenende)
 %GODOT% --headless --path . -s res://tests/test_arena.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
@@ -332,7 +337,7 @@ sudo ufw allow 24680:24681/udp
 
 ## 10. Einstellungen anpassen
 
-**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone und Brüll-Super …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
+**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone, Granate, Falle und Brüll-Super …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
 **Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`, `powerups=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
@@ -383,7 +388,7 @@ modes/
     power_ups.gd      Power-up-Fische (Hering, Blubber-Schicht, Spikes, Megafon)
   arena/              Spielmodus „Battle-Cry-Arena“
     arena_map.gd      Karte (16:9, Eisblöcke, Wände, Startplätze)
-    arena_weapons.gd  Fisch-Kanone (Schüsse, Treffer)
+    arena_weapons.gd  Fisch-Kanone, Robben-Granate, Eiszapfen-Falle
     arena_roar.gd     Brüll-Super (Laden, Verwundbarkeit, Schallwelle)
     arena_overlay.gd  Lebensbalken, Frostring, Ladering, Fadenkreuz
 ui/                   Intro (Startszene), Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“,
