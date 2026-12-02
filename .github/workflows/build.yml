@@ -1,0 +1,105 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Godot-Version zentral hier festlegen (muss zu config/features in project.godot passen).
+  GODOT_VERSION: "4.7"
+  GODOT_RELEASE: "stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot und Export-Templates cachen
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}
+
+      - name: Godot und Export-Templates herunterladen
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
+          mkdir -p ~/godot-bin ~/.local/share/godot/export_templates
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q godot.zip -d ~/godot-bin
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q templates.tpz -d ~/tpl
+          mv ~/tpl/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}
+
+      - name: Godot-Binary bereitstellen
+        run: |
+          set -euo pipefail
+          bin=$(find ~/godot-bin -type f -name 'Godot_v*linux.x86_64' | head -n1)
+          chmod +x "$bin"
+          ln -s "$bin" /usr/local/bin/godot
+          godot --version
+
+      - name: Projekt importieren
+        run: godot --headless --path . --import
+
+      - name: Windows exportieren
+        run: |
+          mkdir -p build/windows
+          godot --headless --path . --export-release "Windows" build/windows/WalrossBattleCry.exe
+          test -s build/windows/WalrossBattleCry.exe
+
+      - name: Linux exportieren
+        run: |
+          mkdir -p build/linux
+          godot --headless --path . --export-release "Linux" build/linux/WalrossBattleCry.x86_64
+          test -s build/linux/WalrossBattleCry.x86_64
+
+      - name: ZIPs packen
+        run: |
+          set -euo pipefail
+          sha="${GITHUB_SHA::7}"
+          mkdir -p dist
+          (cd build/windows && zip -r "../../dist/WalrossBattleCry-windows-${sha}.zip" .)
+          (cd build/linux && zip -r "../../dist/WalrossBattleCry-linux-${sha}.zip" .)
+          echo "SHORT_SHA=$sha" >> "$GITHUB_ENV"
+
+      - name: Windows-Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: WalrossBattleCry-windows-${{ env.SHORT_SHA }}
+          path: dist/WalrossBattleCry-windows-${{ env.SHORT_SHA }}.zip
+          if-no-files-found: error
+
+      - name: Linux-Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: WalrossBattleCry-linux-${{ env.SHORT_SHA }}
+          path: dist/WalrossBattleCry-linux-${{ env.SHORT_SHA }}.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release erstellen
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true
