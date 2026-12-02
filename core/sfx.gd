@@ -9,7 +9,7 @@ extends Node
 ## Eigene Aufnahmen der Spieler (Extras) laufen über play_stream().
 ##
 ## Vorhandene Namen: schrei_1, schrei_2, schrei_3, platsch, hieb, sprint,
-## anker, rutschen, riss, bruch, fisch, countdown, los, rundensieg, fanfare,
+## anker, rutschen, bremse, riss, bruch, fisch, countdown, los, rundensieg, fanfare,
 ## orca, sturm, robbe, powerup, kanone, treffer, ko, laden, explosion, falle
 
 const SOUND_DIR := "res://assets/sounds/"

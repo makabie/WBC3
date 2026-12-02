@@ -23,6 +23,8 @@ const LOOKAHEAD_MAX := 180.0
 const SAFETY_MARGIN := 30.0
 ## Bots steuern auf diesen Punkt voraus (Pixel)
 const BOT_AHEAD := 220.0
+## Schrei-Bremse: Luftlinie darf so viel über der Reichweite liegen (Pixel)
+const CRY_SLACK := 26.0
 ## „Falsche Richtung!“ ab diesem Tempo rückwärts (px/s)
 const WRONG_WAY_SPEED := 90.0
 
@@ -32,6 +34,12 @@ var elapsed := 0.0
 var round_number := 0
 ## Rennstand (auf allen PCs; Clients bekommen ihn vom Host)
 var progress := RaceProgress.new()
+
+## Host: Schrei-Treffer dieses Ticks (Peer-ID → { level, duration, factor }),
+## werden im nächsten Tick angewendet – der stärkste gewinnt
+var _cry_hits: Dictionary = {}
+## Host: Peer-ID → Rennzeit, bis zu der keine neue Bremsung wirkt
+var _brake_immune: Dictionary = {}
 
 var _running := false
 var _finishing := false
@@ -57,6 +65,8 @@ var _camera_ready := false
 func setup_mode() -> void:
 	herd = $Herde
 	herd.bot_driver = _bot_drive
+	herd.cry_radius = _float_list("schrei_reichweite", [220.0, 320.0, 450.0])
+	herd.cry_effect = _on_cry_effect
 	track.build(RaceTracks.get_def(RaceTracks.GLETSCHERRING))
 	if multiplayer.is_server():
 		track.build_walls()
@@ -85,6 +95,8 @@ func laps() -> int:
 func prepare_round(new_round_number: int) -> void:
 	_running = false
 	_finishing = false
+	_cry_hits.clear()
+	_brake_immune.clear()
 	_first_finish = -1.0
 	_last_lap_called = false
 	elapsed = 0.0
@@ -121,6 +133,9 @@ func prepare_round(new_round_number: int) -> void:
 		w.sprint_hit_push = float(get_setting("sprint_stoss", 300.0))
 		# Im Sprint sind es gut 11 px je Tick – nicht durch die Wand tunneln
 		w.continuous_cd = RigidBody2D.CCD_MODE_CAST_RAY
+		# Brüllen bremst die anderen, nicht den Schreier selbst
+		w.roar_slows = false
+		w.cry_cooldown = float(get_setting("schrei_abklingzeit", 6.0))
 	herd.set_controls_enabled(false)
 
 
@@ -131,6 +146,7 @@ func begin_round() -> void:
 
 func end_round() -> void:
 	_running = false
+	_cry_hits.clear()
 	_reset_round.rpc(0, laps())
 
 
@@ -192,6 +208,7 @@ func _physics_process(delta: float) -> void:
 ## ihn mit eigener Uhr auf).
 func tick(delta: float) -> void:
 	elapsed += delta
+	_apply_cry_hits()
 	for id in progress.ids():
 		var w := herd.get_walrus(id)
 		if w == null or not w.alive or progress.is_finished(id):
@@ -208,6 +225,62 @@ func tick(delta: float) -> void:
 	_check_last_lap()
 	_check_end()
 	_send_state(delta)
+
+
+## Wert je Stufe aus der Config (Liste), sonst der Standard.
+func _float_list(key: String, default: Array[float]) -> Array[float]:
+	var result: Array[float] = []
+	var raw: Variant = get_setting(key, default)
+	if raw is Array:
+		for v in raw:
+			result.append(float(v))
+	if result.size() < 3:
+		return default.duplicate()
+	return result
+
+
+## Wert für Stufe `level` (1–3) aus der Config-Liste `key`.
+func _cry_value(key: String, level: int, default: Array[float]) -> float:
+	var list := _float_list(key, default)
+	return list[clampi(level, 1, list.size()) - 1]
+
+
+## Host (Haken herd.cry_effect): Wen trifft dieser Schrei? Wer noch fährt und
+## im Kreis gerechnet 0 bis Reichweite VOR dem Schreier liegt (auch
+## Überrundete) und höchstens Reichweite + CRY_SLACK Luftlinie entfernt ist.
+## Der Treffer wird gesammelt und im nächsten Tick angewendet.
+func _on_cry_effect(source: Walrus, target: Walrus, level: int, counter: float) -> void:
+	if not progress.has_racer(source.peer_id) or not progress.has_racer(target.peer_id):
+		return
+	if progress.is_finished(target.peer_id):
+		return
+	var radius: float = herd.cry_radius[clampi(level, 1, herd.cry_radius.size()) - 1]
+	var ahead := fposmod(progress.dist(target.peer_id) - progress.dist(source.peer_id), progress.length)
+	if ahead > radius or source.position.distance_to(target.position) > radius + CRY_SLACK:
+		return
+	var factor := _cry_value("schrei_faktor", level, [0.7, 0.55, 0.4])
+	var duration := _cry_value("schrei_dauer", level, [0.8, 1.4, 2.0]) * counter
+	var old: Dictionary = _cry_hits.get(target.peer_id, {})
+	# Der stärkste Schrei zählt: kleinerer Faktor, bei Gleichstand längere Dauer
+	if old.is_empty() or factor < old["factor"] or (is_equal_approx(factor, old["factor"]) and duration > old["duration"]):
+		_cry_hits[target.peer_id] = {"duration": duration, "factor": factor}
+
+
+## Host: gesammelte Schrei-Treffer anwenden; danach ist das Walross immun.
+func _apply_cry_hits() -> void:
+	if _cry_hits.is_empty():
+		return
+	var immune := float(get_setting("schrei_immun", 2.5))
+	for id in _cry_hits:
+		var w := herd.get_walrus(id)
+		if w == null or not w.alive or progress.is_finished(id):
+			continue
+		if _brake_immune.get(id, -1.0) > elapsed:
+			continue
+		var hit: Dictionary = _cry_hits[id]
+		w.brake(hit["duration"], hit["factor"])
+		_brake_immune[id] = elapsed + hit["duration"] + immune
+	_cry_hits.clear()
 
 
 ## Host: ein Walross hat das Ziel erreicht.

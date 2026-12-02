@@ -226,6 +226,8 @@ Auf dem Bauch um die Wette: 2–12 Walrosse rutschen über den **Gletscherring**
 - **Battle Cry und Rammen:** Der Battle Cry wirkt hier noch wie auf der Eisscholle (Druckwelle). Ein Sprint-Treffer schubst nur halb so stark (300 statt 600).
 - **Bots** (`--bot`) fahren der Mittellinie nach und sprinten ab und zu auf den Geraden.
 
+**Schrei-Bremse:** Ein Battle Cry bremst alle, die im Rennen in Reichweite **vor** dir fahren (Grunzen 220 px / 0,8 s, Brüllen 320 px / 1,4 s, Urschrei 450 px / 2,0 s; Tempo ×0,7 / ×0,55 / ×0,4). Du selbst verlierst kein Tempo, der Schrei klingt nach 6 s wieder ab. Gebremste haben einen eisblauen Ring, danach sind sie 2,5 s immun; Sprint hilft dagegen. Die Werte stehen in [rennen] (schrei_*).
+
 **Punkte:** 5 / 3 / 2 / 1 für die Plätze 1–4. Wer zuerst **3 Rennen** gewinnt, gewinnt das Match (höchstens 5 Rennen). Am Matchende zeigt die Statistik **Rennsiege** und **Zieleinläufe**.
 
 Alle Zahlen (Umläufe, Punkte, Nachlauf, Zeitlimit, Fahrwerte) stehen in `config/spielmodi.cfg` im Abschnitt `[rennen]`; die Strecke selbst ist reine Daten in `modes/rennen/race_tracks.gd`.
@@ -289,7 +291,7 @@ rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reic
 rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle),
 rem        Robben-Granate und Eiszapfen-Falle (Flanke, Pausen, Schaden, Stoß, Höchstzahl, Lebensdauer, Löschen per Schallwelle, Rundenende)
 %GODOT% --headless --path . -s res://tests/test_arena.gd
-rem Rennen: Strecke und Startplätze für 2–12 Spieler, Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bot-Rennen, place_at
+rem Rennen: Strecke und Startplätze für 2–12 Spieler, Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bot-Rennen, place_at, Schrei-Bremse
 %GODOT% --headless --path . -s res://tests/test_rennen.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
@@ -486,7 +488,7 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 
 **Bausteine für Shooter-Modi:** Jede Eingabe enthält `aim` (Zielpunkt der Maus in Weltkoordinaten) und `fire` (linke Maustaste) – immer mit `input.get("fire", false)` lesen, Bots liefern sie nicht unbedingt. Mit `walrus.face_aim = true` schaut das Walross zum Zielpunkt, `walrus.knock_out()` lässt es ohne Wasser ausscheiden, `herd.splash_on_death = false` schaltet den Platscher dabei ab und `herd.bot_extra` ergänzt die Bot-Eingabe (z. B. Zielen). Vorbild: `modes/arena/`.
 
-**Bausteine für Rennmodi:** `walrus.place_at(pos, blick)` setzt ein Walross sofort an einen Ort (Tempo null, hält auch gegen die Physik), `herd.bot_driver` lässt die Bots nach eigener Logik fahren statt zu jagen, und `continuous_cd` verhindert das Tunneln durch dünne Wände. Vorbild: `modes/rennen/`.
+**Bausteine für Rennmodi:** `walrus.place_at(pos, blick)` setzt ein Walross sofort an einen Ort (Tempo null, hält auch gegen die Physik), `herd.bot_driver` lässt die Bots nach eigener Logik fahren statt zu jagen, `continuous_cd` verhindert das Tunneln durch dünne Wände, `herd.cry_effect` (func(Schreier, Ziel, Stufe, Gegenschrei-Faktor)) und `herd.cry_radius` ersetzen die Druckwelle des Battle Cry, `walrus.brake(dauer, faktor)` bremst ein Walross aus und `walrus.roar_slows = false` lässt das Brüllen kein Tempo kosten. Vorbild: `modes/rennen/`.
 
 **Gehaltenes Brüllen:** Mit `InputSync.hold_roar = true` (in `setup_mode`, in `_exit_tree` wieder `false`) enthält jede Eingabe `roar` (Brüllstärke 0..1: Taste E = 0,7, Mikrofon über `Mic.roar_strength()` 0,4 … 1,0) und `roar_db` (Pegel, 0 = Taste); einzelne Battle-Cry-Ereignisse ruhen dann. `herd.battle_cry_enabled = false` schaltet die Druckwelle der Herde ab.
 
