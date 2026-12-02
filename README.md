@@ -352,6 +352,16 @@ chmod +x WalrossBattleCry.x86_64
 ./WalrossBattleCry.x86_64
 ```
 
+## Fertige Builds aus GitHub Actions
+
+Jeder Push auf `main` und jeder Pull Request baut automatisch (`.github/workflows/build.yml`) eine Windows- und eine Linux-Version – ganz ohne lokale Godot-Installation:
+
+- **Download:** GitHub → *Actions* → den Lauf öffnen → unten bei *Artifacts* `WalrossBattleCry-windows-<hash>` bzw. `WalrossBattleCry-linux-<hash>` (jeweils eine ZIP).
+- **Release erstellen:** Tag pushen, z. B. `git tag v0.1 && git push origin v0.1`. Der Workflow legt dann ein GitHub-Release mit beiden ZIPs an.
+- **Windows-SmartScreen:** Die `.exe` ist nicht signiert. Bei der Warnung „Der Computer wurde durch Windows geschützt“ auf **Weitere Informationen → Trotzdem ausführen** klicken.
+- **Linux:** Nach dem Entpacken ggf. `chmod +x WalrossBattleCry.x86_64`.
+- Die Godot-Version steht zentral in `GODOT_VERSION` in der Workflow-Datei.
+
 ## 9. Windows-Firewall
 
 Das Spiel nutzt **UDP-Port 24680** (Spiel) und **UDP-Port 24681** (Spiele im LAN finden).
