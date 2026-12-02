@@ -37,6 +37,10 @@ var bot_home: Callable
 ## func(w: Walrus, input: Dictionary) -> Dictionary. Gilt nur für lebende
 ## Walrosse.
 var bot_extra: Callable
+## Optional: fährt statt der Jagd-Logik (z. B. Renn-Bots),
+## func(w: Walrus) -> Dictionary (Eingabe). Gilt nur für lebende Walrosse;
+## bot_extra bearbeitet das Ergebnis weiter.
+var bot_driver: Callable
 ## Aus: kein Platscher-Sound und -Ring beim Ausscheiden (Modi ohne Wasser).
 ## Auf allen PCs setzen (in setup_mode), der eigene Platsch-Schrei bleibt.
 var splash_on_death := true
@@ -267,6 +271,8 @@ func _bot_move_input(peer_id: int) -> Dictionary:
 		# Ausgeschieden (z. B. als Möwe): ziellos kreisen, ab und zu Leertaste
 		var t := Time.get_ticks_msec() / 1000.0 + peer_id % 100
 		return {"dir": Vector2.from_angle(t * 0.7), "sprint": randf() < 0.02, "tusk": false, "anchor": false}
+	if bot_driver.is_valid():
+		return bot_driver.call(me)
 	var home_center := bot_center
 	var safe_radius := bot_safe_radius
 	if bot_home.is_valid():

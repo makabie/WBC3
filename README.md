@@ -17,6 +17,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 5. [Mikrofon & Brüll-Test](#5-mikrofon--brüll-test)
 6. [Spielmodus „Eisscholle“](#6-spielmodus-eisscholle)
    - [6b. Spielmodus „Battle-Cry-Arena“](#6b-spielmodus-battle-cry-arena)
+   - [6c. Spielmodus „Bauchrutsch-Rennen“](#6c-spielmodus-bauchrutsch-rennen)
 7. [Mit mehreren Instanzen auf einem PC testen](#7-mit-mehreren-instanzen-auf-einem-pc-testen)
 8. [Exporte bauen (Windows & Linux)](#8-exporte-bauen-windows--linux)
 9. [Windows-Firewall](#9-windows-firewall)
@@ -212,6 +213,23 @@ Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung
 
 Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Granate, Falle, Brüll-Super, Power-ups, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
 
+## 6c. Spielmodus „Bauchrutsch-Rennen“
+
+Auf dem Bauch um die Wette: 2–12 Walrosse rutschen über den **Gletscherring**, eine geschlossene Eisstrecke (rund 6900 Pixel lang, 320 Pixel breit) mit Schneewänden an beiden Seiten. Ein Rennen ist eine Runde im Match. In der Lobby unter **Spielmodus** auswählen; dort stellt der Host auch die **Umläufe** ein (2, 3 oder 5, Standard 3 – ein Rennen dauert dann gut eine Minute).
+
+- **Steuerung:** wie immer – **WASD** sind Himmelsrichtungen, **Leertaste** der Sprint, **F** der Hieb, **Shift** der Anker. Die Kamera fährt mit dem eigenen Walross mit (mit etwas Vorausblick), dreht sich aber nicht. Unten rechts zeigt die **Minikarte** die Strecke und alle Walrosse (du bist der große Punkt).
+- **Start:** Im ersten Rennen stehen alle ausgelost in zwei Spalten hinter der Startlinie (Schachbrett). In den folgenden Rennen steht der Letzte des vorigen Rennens vorn.
+- **Wertung:** Oben links steht z. B. „Platz 2/5 · Umlauf 1/3 · 0:24“. Der Weg wird entlang der Strecke gemessen: Wer rückwärts fährt, verliert Weg („Falsche Richtung!“), Hin und Her über die Linie bringt nichts. „Letzter Umlauf!“ meldet sich einmal, sobald der Erste ihn beginnt.
+- **Ziel:** Wer nach allen Umläufen die Linie überfährt, steht danach auf der **Zielscholle** neben der Startgeraden und schaut zu; die Kamera folgt dem Besten, der noch fährt.
+- **Ende:** Sobald alle im Ziel sind, **25 Sekunden nach dem ersten Zieleinlauf** oder spätestens nach **180 Sekunden**. Ist dann noch niemand im Ziel, gewinnt der Führende. Wer geht, scheidet aus der Wertung aus.
+- **Wände:** Sie sind aus Schnee: Wer dagegen rutscht, prallt ab. Wer trotzdem hinausgerät, wird auf die Strecke zurückgesetzt.
+- **Battle Cry und Rammen:** Der Battle Cry wirkt hier noch wie auf der Eisscholle (Druckwelle). Ein Sprint-Treffer schubst nur halb so stark (300 statt 600).
+- **Bots** (`--bot`) fahren der Mittellinie nach und sprinten ab und zu auf den Geraden.
+
+**Punkte:** 5 / 3 / 2 / 1 für die Plätze 1–4. Wer zuerst **3 Rennen** gewinnt, gewinnt das Match (höchstens 5 Rennen). Am Matchende zeigt die Statistik **Rennsiege** und **Zieleinläufe**.
+
+Alle Zahlen (Umläufe, Punkte, Nachlauf, Zeitlimit, Fahrwerte) stehen in `config/spielmodi.cfg` im Abschnitt `[rennen]`; die Strecke selbst ist reine Daten in `modes/rennen/race_tracks.gd`.
+
 ## 7. Mit mehreren Instanzen auf einem PC testen
 
 **Im Editor:** Menü **Debug → Customize Run Instances …** (in der deutschen Oberfläche sinngemäß „Ausführungsinstanzen anpassen“) → mehrere Instanzen aktivieren, Anzahl z. B. **3**. Dann startet F5 drei Fenster. In einem hosten, in den anderen per IP `127.0.0.1` beitreten.
@@ -230,7 +248,7 @@ start "" %GODOT% --path . -- --profil=kalle --name=Kalle --join=127.0.0.1
 | --- | --- |
 | `--name=Horst` | Spielername |
 | `--host` | sofort hosten |
-| `--modus=arena` | nur mit `--host`: diesen Spielmodus wählen (ID aus `config/spielmodi.cfg`; ohne: der erste, also die Eisscholle) |
+| `--modus=arena` | nur mit `--host`: diesen Spielmodus wählen (`eisscholle`, `arena`, `rennen`, ID aus `config/spielmodi.cfg`; ohne: der erste, also die Eisscholle) |
 | `--join=IP` | sofort beitreten |
 | `--autostart=3` | Host startet das Match, sobald 3 Spieler da sind |
 | `--autostart-delay=30` | … aber erst 30 Sekunden danach |
@@ -271,6 +289,8 @@ rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reic
 rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle),
 rem        Robben-Granate und Eiszapfen-Falle (Flanke, Pausen, Schaden, Stoß, Höchstzahl, Lebensdauer, Löschen per Schallwelle, Rundenende)
 %GODOT% --headless --path . -s res://tests/test_arena.gd
+rem Rennen: Strecke und Startplätze für 2–12 Spieler, Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bot-Rennen, place_at
+%GODOT% --headless --path . -s res://tests/test_rennen.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
@@ -283,6 +303,14 @@ rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (b
 start "" %GODOT% --headless --path . -- --profil=horst --name=Horst --host --modus=arena --autostart=3 --bot --mode-set=siege_fuer_match:2,frost_ab:20.0 --quit=120
 start "" %GODOT% --headless --path . -- --profil=erna  --name=Erna  --join=127.0.0.1 --bot --quit=120
 start "" %GODOT% --headless --path . -- --profil=kalle --name=Kalle --join=127.0.0.1 --bot --quit=120
+```
+
+**Rennen mit Bots** (Host und zwei Clients ohne Fenster; alle drei schreiben dieselben `[Rennen]`-Zeilen):
+
+```bat
+start "" %GODOT% --headless --path . -- --profil=horst --name=Horst --host --modus=rennen --autostart=3 --bot --mode-set=umlaeufe:2,siege_fuer_match:1 --quit=200
+start "" %GODOT% --headless --path . -- --profil=erna  --name=Erna  --join=127.0.0.1 --bot --quit=200
+start "" %GODOT% --headless --path . -- --profil=kalle --name=Kalle --join=127.0.0.1 --bot --quit=200
 ```
 
 **Lasttest** mit 12 Instanzen (dauert gut 3½ Minuten, braucht Python 3):
@@ -342,7 +370,7 @@ sudo ufw allow 24680:24681/udp
 
 ## 10. Einstellungen anpassen
 
-**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone, Granate, Falle und Brüll-Super …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
+**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone, Granate, Falle und Brüll-Super, Rennen-Werte wie Umläufe, Punkte und Fahrwerte …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
 **Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`, `powerups=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
@@ -391,6 +419,11 @@ modes/
   eisscholle/         Spielmodus „Eisscholle“
     events/           Zufallsevents (Ablaufsteuerung, Orca, Schneesturm, Robbenparade)
     power_ups.gd      Power-up-Fische (Hering, Blubber-Schicht, Spikes, Megafon)
+  rennen/             Spielmodus „Bauchrutsch-Rennen“
+    race_tracks.gd    Strecken als reine Daten (Kontrollpunkte, Breite)
+    race_track.gd     Strecke: Linie, Abfragen, Zeichnung, Schneewände (Host)
+    race_progress.gd  Rennlogik: Weg, Umlauf, Platz, Ziel (ohne Szene testbar)
+    minimap.gd        Minikarte unten rechts
   arena/              Spielmodus „Battle-Cry-Arena“
     arena_map.gd      Karte (16:9, Eisblöcke, Wände, Startplätze)
     arena_weapons.gd  Fisch-Kanone, Robben-Granate, Eiszapfen-Falle
@@ -418,15 +451,15 @@ tools/                Hilfsskripte (Sounds, Stimme und Musik erzeugen)
 
 Am Kern muss dafür **nichts** geändert werden:
 
-1. Ordner `modes/<id>/` anlegen, z. B. `modes/rennen/`.
-2. Darin eine Szene `rennen.tscn` mit einem Skript, das mit `extends GameMode` beginnt. Am einfachsten `modes/eisscholle/` kopieren und umbauen.
+1. Ordner `modes/<id>/` anlegen, z. B. `modes/beispiel/`.
+2. Darin eine Szene `beispiel.tscn` mit einem Skript, das mit `extends GameMode` beginnt. Am einfachsten `modes/eisscholle/` kopieren und umbauen.
 3. In `config/spielmodi.cfg` einen Abschnitt ergänzen:
 
    ```ini
-   [rennen]
-   name="Rennen"
+   [beispiel]
+   name="Beispiel"
    beschreibung="Kurze Beschreibung für die Lobby."
-   szene="res://modes/rennen/rennen.tscn"
+   szene="res://modes/beispiel/beispiel.tscn"
    siege_fuer_match=5
    ; optional: Einstellungen, die der Host in der Lobby wählt
    lobby_optionen=[{"key": "turbo", "name": "Turbo"}]
@@ -452,6 +485,8 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 | `get_stat_columns()` | alle PCs | optional: eigene Spalten der Statistik am Matchende, z. B. `[["Abschüsse", "abschuesse"]]` |
 
 **Bausteine für Shooter-Modi:** Jede Eingabe enthält `aim` (Zielpunkt der Maus in Weltkoordinaten) und `fire` (linke Maustaste) – immer mit `input.get("fire", false)` lesen, Bots liefern sie nicht unbedingt. Mit `walrus.face_aim = true` schaut das Walross zum Zielpunkt, `walrus.knock_out()` lässt es ohne Wasser ausscheiden, `herd.splash_on_death = false` schaltet den Platscher dabei ab und `herd.bot_extra` ergänzt die Bot-Eingabe (z. B. Zielen). Vorbild: `modes/arena/`.
+
+**Bausteine für Rennmodi:** `walrus.place_at(pos, blick)` setzt ein Walross sofort an einen Ort (Tempo null, hält auch gegen die Physik), `herd.bot_driver` lässt die Bots nach eigener Logik fahren statt zu jagen, und `continuous_cd` verhindert das Tunneln durch dünne Wände. Vorbild: `modes/rennen/`.
 
 **Gehaltenes Brüllen:** Mit `InputSync.hold_roar = true` (in `setup_mode`, in `_exit_tree` wieder `false`) enthält jede Eingabe `roar` (Brüllstärke 0..1: Taste E = 0,7, Mikrofon über `Mic.roar_strength()` 0,4 … 1,0) und `roar_db` (Pegel, 0 = Taste); einzelne Battle-Cry-Ereignisse ruhen dann. `herd.battle_cry_enabled = false` schaltet die Druckwelle der Herde ab.
 

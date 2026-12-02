@@ -69,6 +69,19 @@ func _initialize() -> void:
 	_check(over.get("schrumpfen_ab") is float and is_equal_approx(over.get("schrumpfen_ab"), 5.0),
 		"Kommazahl-Override wird Kommazahl")
 
+	# --- Rennen: Umläufe ---
+	var race: Array = registry.get_lobby_options("rennen")
+	_check(race.size() == 1 and race[0]["key"] == "umlaeufe" and race[0]["werte"].keys() == ["2", "3", "5"],
+		"Rennen deklariert die Option „umlaeufe“ (2, 3, 5)")
+	_check(registry.default_options("rennen") == {"umlaeufe": "3"}, "Rennen: Standard 3 Umläufe")
+	_check(registry.is_valid_option("rennen", "umlaeufe", "5") and not registry.is_valid_option("rennen", "umlaeufe", 5),
+		"Rennen: Umläufe sind Text, Zahl wird abgelehnt")
+	var race_fast: Dictionary = registry.effective_settings("rennen", {"umlaeufe": "2"}, "")
+	_check(race_fast.get("umlaeufe") == "2" and race_fast.get("punkte_plaetze") == [5, 3, 2, 1],
+		"Rennen: Lobby-Option landet in den Einstellungen")
+	_check(registry.effective_settings("rennen", {}, "umlaeufe:5").get("umlaeufe") == "5",
+		"Rennen: --mode-set=umlaeufe:5 bleibt Text")
+
 	# --- Einstellungen kommen vom Host ---
 	network._start_game("eisscholle", donut)
 	_check(network.match_settings == donut and network.lobby_mode_id == "eisscholle",
