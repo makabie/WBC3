@@ -69,16 +69,30 @@ func _initialize() -> void:
 	_check(over.get("schrumpfen_ab") is float and is_equal_approx(over.get("schrumpfen_ab"), 5.0),
 		"Kommazahl-Override wird Kommazahl")
 
-	# --- Rennen: Umläufe ---
+	# --- Rennen: Umläufe, Strecke, Hindernisse ---
 	var race: Array = registry.get_lobby_options("rennen")
-	_check(race.size() == 1 and race[0]["key"] == "umlaeufe" and race[0]["werte"].keys() == ["2", "3", "5"],
+	_check(race.size() == 3 and race[0]["key"] == "umlaeufe" and race[0]["werte"].keys() == ["2", "3", "5"],
 		"Rennen deklariert die Option „umlaeufe“ (2, 3, 5)")
-	_check(registry.default_options("rennen") == {"umlaeufe": "3"}, "Rennen: Standard 3 Umläufe")
+	_check(race.size() == 3 and race[1]["key"] == "strecke"
+		and race[1]["werte"].keys() == ["gletscherring", "robbenbucht", "eisbergpass", "zufall"],
+		"Rennen: Strecke Gletscherring, Robbenbucht, Eisbergpass, Zufall")
+	_check(race.size() == 3 and race[2]["key"] == "hindernisse" and not race[2].has("werte"),
+		"Rennen deklariert das Häkchen „hindernisse“")
+	_check(registry.default_options("rennen") == {"umlaeufe": "3", "strecke": "gletscherring", "hindernisse": true},
+		"Rennen: Standard 3 Umläufe, Gletscherring, Hindernisse an")
 	_check(registry.is_valid_option("rennen", "umlaeufe", "5") and not registry.is_valid_option("rennen", "umlaeufe", 5),
 		"Rennen: Umläufe sind Text, Zahl wird abgelehnt")
-	var race_fast: Dictionary = registry.effective_settings("rennen", {"umlaeufe": "2"}, "")
-	_check(race_fast.get("umlaeufe") == "2" and race_fast.get("punkte_plaetze") == [5, 3, 2, 1],
-		"Rennen: Lobby-Option landet in den Einstellungen")
+	_check(registry.is_valid_option("rennen", "strecke", "zufall") and registry.is_valid_option("rennen", "strecke", "eisbergpass")
+		and not registry.is_valid_option("rennen", "strecke", "lava"), "Rennen: Strecke „zufall“ erlaubt, unbekannte abgelehnt")
+	_check(registry.is_valid_option("rennen", "hindernisse", false) and not registry.is_valid_option("rennen", "hindernisse", "aus"),
+		"Rennen: Hindernisse sind ein Häkchen")
+	var race_fast: Dictionary = registry.effective_settings("rennen", {"umlaeufe": "2", "strecke": "robbenbucht", "hindernisse": false}, "")
+	_check(race_fast.get("umlaeufe") == "2" and race_fast.get("punkte_plaetze") == [5, 3, 2, 1]
+		and race_fast.get("strecke") == "robbenbucht" and race_fast.get("hindernisse") == false,
+		"Rennen: Lobby-Optionen landen in den Einstellungen")
+	var race_bad: Dictionary = registry.effective_settings("rennen", {"strecke": "lava"}, "")
+	_check(race_bad.get("strecke") == "gletscherring" and race_bad.get("hindernisse") == true,
+		"Rennen: ungültige Strecke wird ignoriert")
 	_check(registry.effective_settings("rennen", {}, "umlaeufe:5").get("umlaeufe") == "5",
 		"Rennen: --mode-set=umlaeufe:5 bleibt Text")
 

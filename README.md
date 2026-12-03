@@ -215,22 +215,39 @@ Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Granate, Falle, Brüll-Super, P
 
 ## 6c. Spielmodus „Bauchrutsch-Rennen“
 
-Auf dem Bauch um die Wette: 2–12 Walrosse rutschen über den **Gletscherring**, eine geschlossene Eisstrecke (rund 6900 Pixel lang, 320 Pixel breit) mit Schneewänden an beiden Seiten. Ein Rennen ist eine Runde im Match. In der Lobby unter **Spielmodus** auswählen; dort stellt der Host auch die **Umläufe** ein (2, 3 oder 5, Standard 3 – ein Rennen dauert dann gut eine Minute).
+Auf dem Bauch um die Wette: 2–12 Walrosse rutschen über eine geschlossene Eisstrecke mit Schneewänden. Ein Rennen ist eine Runde im Match. In der Lobby unter **Spielmodus** auswählen; dort stellt der Host auch die **Umläufe** ein (2, 3 oder 5, Standard 3 – ein Rennen dauert dann gut eine Minute), die **Strecke** (auch **Zufall**: jedes Rennen wird neu ausgelost) und das Häkchen **Hindernisse**.
 
 - **Steuerung:** wie immer – **WASD** sind Himmelsrichtungen, **Leertaste** der Sprint, **F** der Hieb, **Shift** der Anker. Die Kamera fährt mit dem eigenen Walross mit (mit etwas Vorausblick), dreht sich aber nicht. Unten rechts zeigt die **Minikarte** die Strecke und alle Walrosse (du bist der große Punkt).
 - **Start:** Im ersten Rennen stehen alle ausgelost in zwei Spalten hinter der Startlinie (Schachbrett). In den folgenden Rennen steht der Letzte des vorigen Rennens vorn.
 - **Wertung:** Oben links steht z. B. „Platz 2/5 · Umlauf 1/3 · 0:24“. Der Weg wird entlang der Strecke gemessen: Wer rückwärts fährt, verliert Weg („Falsche Richtung!“), Hin und Her über die Linie bringt nichts. „Letzter Umlauf!“ meldet sich einmal, sobald der Erste ihn beginnt.
 - **Ziel:** Wer nach allen Umläufen die Linie überfährt, steht danach auf der **Zielscholle** neben der Startgeraden und schaut zu; die Kamera folgt dem Besten, der noch fährt.
 - **Ende:** Sobald alle im Ziel sind, **25 Sekunden nach dem ersten Zieleinlauf** oder spätestens nach **180 Sekunden**. Ist dann noch niemand im Ziel, gewinnt der Führende. Wer geht, scheidet aus der Wertung aus.
-- **Wände:** Sie sind aus Schnee: Wer dagegen rutscht, prallt ab. Wer trotzdem hinausgerät, wird auf die Strecke zurückgesetzt.
+- **Wände:** Sie sind aus Schnee: Wer dagegen rutscht, prallt ab. Wer trotzdem hinausgerät, fällt ins Wasser (ohne Hindernisse: wird auf die Strecke zurückgesetzt).
 - **Battle Cry und Rammen:** Der Battle Cry wirkt hier noch wie auf der Eisscholle (Druckwelle). Ein Sprint-Treffer schubst nur halb so stark (300 statt 600).
 - **Bots** (`--bot`) fahren der Mittellinie nach und sprinten ab und zu auf den Geraden.
+
+**Strecken:**
+
+| Strecke | Charakter |
+|---|---|
+| **Gletscherring** | Einsteigerstrecke (rund 6900 px lang, 320 px breit), kein Wasser, dazu 2 Eisberge und 1 Fischschwarm |
+| **Robbenbucht** | breit (380 px), zwei offene Kanten zur Bucht, 2 Wasserlöcher, 3 Fischschwärme – hier wird geschubst |
+| **Eisbergpass** | schmal (280 px), S-Kurven, 5 Eisberge, 2 Blankeis-Stücke, 1 Schwarm – hier zählt Steuern |
+
+**Hindernisse** (Häkchen in der Lobby; aus = alle Wände zu, keine Eisberge, Löcher, Blankeis und Schwärme):
+
+- **Eisberge** sind feste Kreise: Man prallt ab.
+- **Offene Kanten** haben keine Wand; ab halber Breite + 10 px fällt man ins Wasser. **Wasserlöcher**: Mit der Mitte hinein heißt Sturz.
+- **Sturz:** Platscher wie auf der Eisscholle (Statistik zählt mit dem letzten Schubser, keine Punkte). Nach 1,5 s kommt das Walross auf der Mittellinie zurück, 100 px hinter der Sturzstelle (und weiter zurück, bis 60 px ringsum keine Gefahr liegt); der Weg wird auf diesen Punkt gesetzt. Wer im Wasser liegt, wird vom Schrei nicht getroffen. Nach dem Zieleinlauf, dem Rennende oder Verlassen des Spiels kommt niemand mehr zurück.
+- **Blankeis** ist sehr rutschig (Reibung 0,25 statt 0,6).
+- **Fischschwärme:** 9 Fische pendeln quer über die Bahn (überall gleich, aus der Rennzeit berechnet). Unter 60 px Abstand rutscht man 0,8 s lang aus – je Walross höchstens alle 2,5 s.
+- **Bots** fahren vor Eisberg oder Loch durch die breitere Lücke.
 
 **Schrei-Bremse:** Ein Battle Cry bremst alle, die im Rennen in Reichweite **vor** dir fahren (Grunzen 220 px / 0,8 s, Brüllen 320 px / 1,4 s, Urschrei 450 px / 2,0 s; Tempo ×0,7 / ×0,55 / ×0,4). Du selbst verlierst kein Tempo, der Schrei klingt nach 6 s wieder ab. Gebremste haben einen eisblauen Ring, danach sind sie 2,5 s immun; Sprint hilft dagegen. Die Werte stehen in [rennen] (schrei_*).
 
 **Punkte:** 5 / 3 / 2 / 1 für die Plätze 1–4. Wer zuerst **3 Rennen** gewinnt, gewinnt das Match (höchstens 5 Rennen). Am Matchende zeigt die Statistik **Rennsiege** und **Zieleinläufe**.
 
-Alle Zahlen (Umläufe, Punkte, Nachlauf, Zeitlimit, Fahrwerte) stehen in `config/spielmodi.cfg` im Abschnitt `[rennen]`; die Strecke selbst ist reine Daten in `modes/rennen/race_tracks.gd`.
+Alle Zahlen (Umläufe, Punkte, Nachlauf, Zeitlimit, Fahrwerte) stehen in `config/spielmodi.cfg` im Abschnitt `[rennen]`; die Strecken samt Hindernissen sind reine Daten in `modes/rennen/race_tracks.gd` (Bauregeln dort im Kopf, `tests/test_rennen.gd` erzwingt sie).
 
 ## 7. Mit mehreren Instanzen auf einem PC testen
 
@@ -291,7 +308,7 @@ rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reic
 rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle),
 rem        Robben-Granate und Eiszapfen-Falle (Flanke, Pausen, Schaden, Stoß, Höchstzahl, Lebensdauer, Löschen per Schallwelle, Rundenende)
 %GODOT% --headless --path . -s res://tests/test_arena.gd
-rem Rennen: Strecke und Startplätze für 2–12 Spieler, Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bot-Rennen, place_at, Schrei-Bremse
+rem Rennen: Strecke und Startplätze für 2–12 Spieler, Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bot-Rennen, place_at, Schrei-Bremse, Hindernisse, drei Strecken, revive
 %GODOT% --headless --path . -s res://tests/test_rennen.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
@@ -433,7 +450,8 @@ modes/
     power_ups.gd      Power-up-Fische (Hering, Blubber-Schicht, Spikes, Megafon)
   rennen/             Spielmodus „Bauchrutsch-Rennen“
     race_tracks.gd    Strecken als reine Daten (Kontrollpunkte, Breite)
-    race_track.gd     Strecke: Linie, Abfragen, Zeichnung, Schneewände (Host)
+    race_track.gd     Strecke: Linie, Abfragen, Zeichnung, Schneewände und Eisberge (Host)
+    race_hazards.gd   Hindernisse: Eisberge, Löcher, offene Kanten, Blankeis, Fischschwärme
     race_progress.gd  Rennlogik: Weg, Umlauf, Platz, Ziel (ohne Szene testbar)
     minimap.gd        Minikarte unten rechts
   arena/              Spielmodus „Battle-Cry-Arena“
@@ -498,7 +516,7 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 
 **Bausteine für Shooter-Modi:** Jede Eingabe enthält `aim` (Zielpunkt der Maus in Weltkoordinaten) und `fire` (linke Maustaste) – immer mit `input.get("fire", false)` lesen, Bots liefern sie nicht unbedingt. Mit `walrus.face_aim = true` schaut das Walross zum Zielpunkt, `walrus.knock_out()` lässt es ohne Wasser ausscheiden, `herd.splash_on_death = false` schaltet den Platscher dabei ab und `herd.bot_extra` ergänzt die Bot-Eingabe (z. B. Zielen). Vorbild: `modes/arena/`.
 
-**Bausteine für Rennmodi:** `walrus.place_at(pos, blick)` setzt ein Walross sofort an einen Ort (Tempo null, hält auch gegen die Physik), `herd.bot_driver` lässt die Bots nach eigener Logik fahren statt zu jagen, `continuous_cd` verhindert das Tunneln durch dünne Wände, `herd.cry_effect` (func(Schreier, Ziel, Stufe, Gegenschrei-Faktor)) und `herd.cry_radius` ersetzen die Druckwelle des Battle Cry, `walrus.brake(dauer, faktor)` bremst ein Walross aus und `walrus.roar_slows = false` lässt das Brüllen kein Tempo kosten. Vorbild: `modes/rennen/`.
+**Bausteine für Rennmodi:** `walrus.place_at(pos, blick)` setzt ein Walross sofort an einen Ort (Tempo null, hält auch gegen die Physik), `herd.bot_driver` lässt die Bots nach eigener Logik fahren statt zu jagen, `continuous_cd` verhindert das Tunneln durch dünne Wände, `herd.cry_effect` (func(Schreier, Ziel, Stufe, Gegenschrei-Faktor)) und `herd.cry_radius` ersetzen die Druckwelle des Battle Cry, `walrus.revive(pos, blick)` holt ein ins Wasser gefallenes Walross zurück, `walrus.brake(dauer, faktor)` bremst ein Walross aus und `walrus.roar_slows = false` lässt das Brüllen kein Tempo kosten. Vorbild: `modes/rennen/`.
 
 **Gehaltenes Brüllen:** Mit `InputSync.hold_roar = true` (in `setup_mode`, in `_exit_tree` wieder `false`) enthält jede Eingabe `roar` (Brüllstärke 0..1: Taste E = 0,7, Mikrofon über `Mic.roar_strength()` 0,4 … 1,0) und `roar_db` (Pegel, 0 = Taste); einzelne Battle-Cry-Ereignisse ruhen dann. `herd.battle_cry_enabled = false` schaltet die Druckwelle der Herde ab.
 

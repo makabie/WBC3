@@ -137,6 +137,9 @@ var flags := FLAG_ALIVE
 var velocity_estimate := Vector2.ZERO
 
 var _is_authority := true
+## Kollisionsebenen vom Start – revive() stellt sie wieder her
+var _start_layer := 1
+var _start_mask := 1
 var _prev_flags := FLAG_ALIVE
 var _target_position := Vector2.ZERO
 var _target_facing := 0.0
@@ -158,6 +161,8 @@ func _ready() -> void:
 	_name_label.text = display_name
 	_name_label.add_theme_color_override("font_color", color)
 	_target_position = position
+	_start_layer = collision_layer
+	_start_mask = collision_mask
 	if not _is_authority:
 		# Clients: Körper ganz aus der Physik-Welt nehmen. Sonst schreibt die
 		# Physik-Engine die alte Position immer wieder zurück und das Walross
@@ -444,6 +449,28 @@ func fall_into_water() -> void:
 	knock_out()
 
 
+## Host: Gegenstück zu fall_into_water(): zurück ins Spiel an einem Ort (z. B.
+## auf die Rennstrecke). Alle Zustände und Zeiten sind weg, die Steuerung
+## schaltet der Modus selbst wieder an.
+func revive(pos: Vector2, new_facing: float) -> void:
+	if alive:
+		return
+	freeze = false
+	collision_layer = _start_layer
+	collision_mask = _start_mask
+	place_at(pos, new_facing)
+	sprint_time = 0.0
+	anchor_time = 0.0
+	roar_time = 0.0
+	slip_time = 0.0
+	tusk_time = 0.0
+	slow_time = 0.0
+	slow_factor = 1.0
+	last_touched_by = 0
+	alive = true
+	_on_alive_changed()
+
+
 ## Host: Das Walross scheidet aus (ins Wasser gefallen, abgeschossen …).
 func knock_out() -> void:
 	if not alive:
@@ -488,6 +515,8 @@ func apply_snapshot(pos: Vector2, new_facing: float, new_flags: int) -> void:
 	flags = new_flags
 	alive = flags & FLAG_ALIVE != 0
 	if was_alive != alive:
+		if alive:
+			position = pos # wiedergekommen: direkt hin, nicht dorthin gleiten
 		_on_alive_changed()
 
 

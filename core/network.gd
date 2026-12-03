@@ -36,7 +36,7 @@ signal session_ended
 const PORT := 24680
 const MAX_PLAYERS := 12
 ## Nur gleiche Versionen dürfen zusammen spielen.
-const PROTOCOL_VERSION := "0.13"
+const PROTOCOL_VERSION := "0.14"
 const MAX_NAME_LENGTH := 16
 
 ## Feste Farben für bis zu 12 Walrosse (Index = Spielerfarbe).
