@@ -45,7 +45,7 @@ svg .hd { fill:var(--acc); }
 <main>
 
 <section id="titel">
-<p class="mut">Plan zu Issue #32</p>
+<p class="mut">Plan zu Issue #32 · überarbeitete Fassung (Stand: Arena und Rennen sind fertig)</p>
 <h1>Herde gegen Eisbär</h1>
 <p class="lead">2–12 Spieler bekommen einen Team-Modus: Einer jagt als Eisbär, die anderen sammeln als Herde Fische – und verjagen den Bären, wenn sie sich absprechen und gemeinsam brüllen.</p>
 </section>
@@ -53,22 +53,22 @@ svg .hd { fill:var(--acc); }
 <section id="problem">
 <h2>Problem</h2>
 <ul>
-<li><strong>Es gibt nur „jeder gegen jeden“.</strong> <code>config/spielmodi.cfg</code> enthält allein <code>[eisscholle]</code>. Nichts im Spiel belohnt Absprachen.</li>
-<li><strong>Eine Runde kennt nur einen Sieger.</strong> <code>round_finished(winner_id: int)</code> und <code>match.gd</code> vergeben genau einen Rundensieg; ein Team kann nicht gewinnen.</li>
-<li><strong>Gemeinsames Brüllen schadet.</strong> <code>WalrusHerd._resolve_cries()</code> stößt alle in Reichweite weg, also auch Mitstreiter. „Gleichzeitig“ heißt dort 0,15 s und bedeutet „Schreie heben sich auf“.</li>
-<li><strong>Alle Walrosse sind gleich.</strong> Masse (<code>BASE_MASS</code>) und Zeichnung (<code>WalrusPainter</code>) sind fest, Ausscheiden ist immer ein Sturz ins Wasser.</li>
+<li><strong>Es gibt nur „jeder gegen jeden“.</strong> <code>config/spielmodi.cfg</code> enthält <code>[eisscholle]</code>, <code>[arena]</code> und <code>[rennen]</code> – in allen dreien gewinnt am Ende ein Einzelner. Nichts belohnt Absprachen.</li>
+<li><strong>Eine Runde kennt nur einen Sieger.</strong> <code>GameMode</code> hat nur <code>round_finished(winner_id: int)</code>, und <code>match.gd</code> zählt in <code>_on_round_finished</code> genau einen Rundensieg. Ein Team kann nicht gewinnen.</li>
+<li><strong>Gemeinsames Brüllen schadet.</strong> Die Druckwelle in <code>WalrusHerd._resolve_cries()</code> stößt alle in Reichweite weg, auch Mitstreiter. „Gleichzeitig“ heißt dort 0,15 s und bedeutet: Schreie heben sich auf.</li>
+<li><strong>Alle Walrosse sind gleich.</strong> Die Grundmasse ist fest (<code>BASE_MASS</code>), und <code>walrus_visual.gd</code> zeichnet immer mit <code>WalrusPainter.draw_walrus</code>. Einen Bären gibt es nicht.</li>
 </ul>
 </section>
 
 <section id="ansatz">
 <h2>Ansatz</h2>
-<p>Der Modus liegt in <code>modes/eisbaer/</code> und nutzt die <code>WalrusHerd</code>: Auch der Bär ist ein <code>Walrus</code>, nur schwerer, anders gezeichnet und anders eingestellt. Steuerung, Netzabgleich, Stimme, Name und Mikrofon bleiben unverändert. Der Kern bekommt kleine Haken, deren Standard das heutige Verhalten ist. Wie bisher rechnet nur der Host.</p>
+<p>Der Modus liegt in <code>modes/eisbaer/</code> und nutzt die <code>WalrusHerd</code>. Auch der Bär ist ein <code>Walrus</code>, nur schwerer, anders gezeichnet und anders eingestellt. Steuerung, Netzabgleich, Stimme, Name und Mikrofon bleiben gleich. Viele Bausteine gibt es seit Arena und Rennen schon: <code>knock_out()</code>, <code>splash_on_death</code>, <code>bot_driver</code>, <code>cry_effect</code>, <code>wind</code>, <code>continuous_cd</code> und <code>--modus</code>. Neu im Kern sind nur vier kleine Haken. Ist ein Haken nicht gesetzt, verhält sich alles wie heute. Gerechnet wird wie bisher nur auf dem Host.</p>
 <p><strong>Regeln einer Runde (höchstens 75 s):</strong></p>
 <ul>
-<li>Ein rundes Eisfeld mit Schneewall: Niemand fällt ins Wasser. Eisblöcke geben Deckung. Der Bär startet in der Mitte und darf erst nach 3 s los.</li>
-<li><strong>Die Herde gewinnt</strong>, sobald sie gemeinsam 5 Fische je Walross gesammelt hat. Den Rundensieg bekommt jedes Walross, das dann noch im Spiel ist.</li>
-<li><strong>Der Bär gewinnt</strong>, wenn alle gefangen sind oder die Zeit abläuft. Fangen heißt: berühren. Wer gefangen ist, schaut bis zum Rundenende zu.</li>
-<li><strong>Brüllen genug Walrosse in der Nähe des Bären binnen 1 s</strong>, flieht er 4 s lang, kann nicht fangen und ist danach 6 s unbeeindruckt.</li>
+<li>Ein rundes Eisfeld mit Schneewall, niemand fällt ins Wasser. Eisblöcke geben Deckung. Der Bär startet in der Mitte und darf erst nach 3 s los.</li>
+<li><strong>Die Herde gewinnt</strong>, sobald sie zusammen 5 Fische je Walross gesammelt hat. Den Rundensieg bekommt jedes Walross, das dann noch im Spiel ist.</li>
+<li><strong>Der Bär gewinnt</strong>, wenn alle gefangen sind oder die Zeit abläuft. Fangen heißt berühren. Wer gefangen ist, schaut bis zum Rundenende zu.</li>
+<li><strong>Brüllen genug Walrosse in der Nähe des Bären binnen 1 s</strong>, flieht er 4 s lang, fängt dabei niemanden und lässt sich danach 6 s lang nicht mehr verjagen.</li>
 <li>Der Bär wechselt jede Runde. Standard: Das Match endet, wenn jeder einmal Bär war.</li>
 </ul>
 <figure>
@@ -91,127 +91,154 @@ svg .hd { fill:var(--acc); }
 <path class="ln" d="M290 334V406"/><path class="hd" d="M284 402h12l-6 10z"/>
 <text class="m" x="120" y="360">zuverlässig:</text>
 <text class="m" x="120" y="378">Rollen, Fische,</text>
-<text class="m" x="120" y="396">Bär-Zustand</text>
+<text class="m" x="120" y="396">Fänge, Bär-Zustand</text>
 <text class="m" x="300" y="360">laufend:</text>
-<text class="m" x="300" y="378">Orte und</text>
-<text class="m" x="300" y="396">Uhr</text>
+<text class="m" x="300" y="378">Orte (Herde)</text>
+<text class="m" x="300" y="396">und Uhr</text>
 <rect class="box" x="20" y="412" width="360" height="62" rx="8"/>
 <text class="b" x="200" y="437" text-anchor="middle">Alle PCs: nur anzeigen</text>
 <text class="m" x="200" y="458" text-anchor="middle">Feld, Fische, Bär, Brüll-Anzeige, Status</text>
 </svg>
-<figcaption>Blau hinterlegt ist neu. Übers Netz gehen weiter nur Ergebnisse, nie Ton.</figcaption>
+<figcaption>Blau hinterlegt ist neu. Über das Netz gehen weiterhin nur Ergebnisse, nie Ton.</figcaption>
 </figure>
-<p>Zwei Arbeitspakete, nacheinander, jedes ein Pull Request und für sich spielbar: <a href="#jagd">Jagd</a> → <a href="#bruellen">Gemeinsam brüllen</a>.</p>
+<p>Zwei Arbeitspakete, nacheinander, jedes ein eigener Pull Request und für sich spielbar: <a href="#jagd">Jagd</a> → <a href="#bruellen">Gemeinsam brüllen</a>.</p>
 </section>
 
 <section id="aenderungen">
 <h2>Änderungen je Bereich</h2>
 <p><strong>Gilt für beide Pakete:</strong></p>
 <ul>
-<li>Es gibt keine AGENTS.md, CLAUDE.md oder ADRs. Maßgeblich sind README Abschnitt 12 und der Code-Stil: deutsche Kommentare, Zahlen in <code>spielmodi.cfg</code>, gezeichnete Grafik. Alle Zahlen hier sind Startwerte und stehen in <code>[eisbaer]</code>.</li>
-<li><code>PROTOCOL_VERSION</code> um einen Schritt erhöhen, vom dann aktuellen Stand aus (heute <code>"0.7"</code>; #23 und die Pläne #30/#31 zählen parallel weiter).</li>
-<li><strong>Gemeinsame Haken:</strong> Einige plant auch #30 (<code>knock_out</code>, <code>splash_on_death</code>, <code>--modus</code>) oder #31 (<code>bot_driver</code>, <code>cry_effect</code>, <code>--modus</code>). Wer zuerst auf <code>main</code> ist, legt sie an; der andere verwendet sie mit derselben Signatur.</li>
-<li>README: Regeln als Abschnitt „6d“ (6b und 6c sind laut Plänen #30 und #31 vergeben), dazu Abschnitte 7, 10, 11 und 12. Neue <code>.uid</code>- und <code>.import</code>-Dateien einchecken.</li>
-<li>Sounds am Ende von <code>tools/platzhalter_sounds.py</code>, nur mit <code>tone()</code>: So ändert der feste Zufalls-Seed keine bestehende Datei. Namensliste in <code>sfx.gd</code> ergänzen.</li>
-<li>Keine neuen Ansager-Schlüssel (sie bräuchten Piper-Aufnahmen). Große Texte gehen über <code>announcement</code>.</li>
+<li>Es gibt keine AGENTS.md, CLAUDE.md oder ADRs. Maßgeblich sind README Abschnitt 12 und der Code-Stil der Modi: deutsche Kommentare, Zahlen in <code>spielmodi.cfg</code>, Grafik nur gezeichnet, Logzeilen mit Präfix (hier <code>[Eisbaer]</code>). Alle Zahlen hier sind Startwerte und stehen in <code>[eisbaer]</code>.</li>
+<li><code>PROTOCOL_VERSION</code> in <code>core/network.gd</code> je Paket um einen Schritt erhöhen, ausgehend vom dann aktuellen Stand (heute <code>"0.14"</code>, also 0.15 und 0.16). Die Prüfung in <code>tests/test_arena.gd</code> („Protokollversion ist hochgezählt“) wird mit angepasst, wie es #47 vorgemacht hat.</li>
+<li>README: neuer Abschnitt „6d. Spielmodus „Herde gegen Eisbär““ samt Inhaltsverzeichnis, außerdem Abschnitt 7 (Testaufruf, Bot-Lauf, <code>eisbaer</code> in der Zeile zu <code>--modus</code>), 10, 11 (Projektaufbau) und 12 („Bausteine für Team-Modi“). Neue <code>.uid</code>- und <code>.import</code>-Dateien werden mit eingecheckt.</li>
+<li>Neue Sounds kommen ans Ende von <code>tools/platzhalter_sounds.py</code>, damit der feste Seed die bestehenden Dateien nicht ändert. Die Namensliste im Kopf von <code>core/sfx.gd</code> wird ergänzt.</li>
+<li>Keine neuen Ansager-Schlüssel, denn sie bräuchten Piper-Aufnahmen. Vorhandene Schlüssel wie <code>letztes_walross</code> werden genutzt, große Texte laufen über <code>announcement</code>.</li>
 </ul>
 
 <section id="jagd" class="card">
 <h3>Paket 1 · Die Jagd: Rollen, Fische, Fangen, Team-Sieg</h3>
-<p>Vollständiger Rundenablauf. Der Battle Cry wirkt hier noch als normale Druckwelle.</p>
+<p>Der vollständige Rundenablauf. Der Battle Cry wirkt hier noch als normale Druckwelle.</p>
 
 <h4>Kern: ein Team kann gewinnen</h4>
-<pre><code># game_mode.gd – zusätzlich zu round_finished
+<pre><code># heute, match.gd
+func _on_round_finished(winner_id: int) -&gt; void:
+    if not _round_running: return
+    ...
+    if winner_id != 0 and scores.has(winner_id):
+        scores[winner_id]["siege"] += 1
+
+# neu, game_mode.gd – zusätzlich zu round_finished
 ## Host: Runde vorbei, mehrere Sieger (leer = niemand), eigener Text.
 signal team_round_finished(winner_ids: Array[int], text: String)
 
-# match.gd – heute vergibt _on_round_finished den Sieg selbst, neu:
+# neu, match.gd – der Rest von _on_round_finished wandert in _finish_round
 func _on_round_finished(winner_id: int) -&gt; void:
-    # Text und Sieger wie heute bestimmen, dann:
-    _finish_round(winners, text)
+    # Text wie heute bestimmen, dann:
+    _finish_round([winner_id] if winner_id != 0 else [], text)
 func _finish_round(winner_ids: Array[int], text: String) -&gt; void:
-    # Rest von _on_round_finished; scores[id]["siege"] += 1 je bekannter ID</code></pre>
-<p><code>match.gd</code> verbindet auch das neue Signal. Die Prüfung auf <code>_round_running</code> bleibt am Anfang von <code>_finish_round</code>. Matchsieger bleibt der Standard: meiste Rundensiege, dann Punkte.</p>
+    # _round_running-Prüfung, je bekannter ID siege += 1, Anzeige, weiter wie heute</code></pre>
+<p><code>match.gd</code> verbindet auch das neue Signal mit <code>_finish_round</code>. Sound <code>rundensieg</code> nur, wenn es Sieger gibt. Wer das Match gewinnt, bleibt beim Standard: die meisten Rundensiege, bei Gleichstand die meisten Punkte. In der Tabelle in README Abschnitt 12 kommt eine Zeile für das Signal dazu.</p>
 
-<h4>Kern: Walross und Herde (Standard = heutiges Verhalten)</h4>
+<h4>Kern: Walross schwerer und anders gezeichnet (Standard = heutiges Verhalten)</h4>
 <pre><code># walrus.gd
-var mass_factor := 1.0     # in _update_body_properties: m := BASE_MASS * mass_factor
-var painter: Callable      # func(ci: CanvasItem, w: Walrus) -&gt; void, ungesetzt = WalrusPainter
-func knock_out() -&gt; void   # Inhalt von fall_into_water(); die ruft es nur noch auf
+## Modus: Grundmasse × Faktor (z. B. der Eisbär). Nur auf dem Host wirksam.
+var mass_factor := 1.0
+func _update_body_properties() -&gt; void:
+    var m := BASE_MASS * mass_factor     # heute: var m := BASE_MASS
+## Modus: zeichnet statt WalrusPainter, func(ci: CanvasItem, w: Walrus) -&gt; void.
+## Auf allen PCs setzen.
+var painter: Callable
 
-# walrus_herd.gd
-var splash_on_death := true  # aus: kein Platscher-Sound und -Ring beim Ausscheiden
-var bot_driver: Callable     # func(w: Walrus) -&gt; Dictionary; in _bot_input für lebende Walrosse</code></pre>
-<p><code>walrus_visual.gd</code> ruft <code>painter</code> anstelle von <code>WalrusPainter.draw_walrus</code>, falls gesetzt. Der eigene Platsch-Schrei des Spielers läuft auch beim Fangen. <code>receive_push</code> braucht keine Änderung: Mehr Masse heißt schon heute weniger Wirkung.</p>
+# walrus_visual.gd – heute immer WalrusPainter.draw_walrus(...)
+if walrus.painter.is_valid(): walrus.painter.call(self, walrus)
+else: WalrusPainter.draw_walrus(self, Transform2D.IDENTITY, walrus.color, ...)</code></pre>
+<p><code>receive_push</code> bleibt, wie es ist: Der Stoß ist auf <code>BASE_MASS</code> bezogen, ein schwerer Körper fliegt also schon heute weniger weit. Die Ringe für Power-ups und Bremsung zeichnet <code>walrus_visual.gd</code> weiter selbst.</p>
+
+<h4>Schon vorhanden, nur benutzen</h4>
+<p><code>walrus.knock_out()</code> zum Fangen, <code>herd.splash_on_death = false</code> (kein Wasser), <code>herd.bot_driver</code> für die Bots, <code>w.continuous_cd = CCD_MODE_CAST_RAY</code> gegen Tunneln durch den Wall (wie im Rennen), <code>--modus=eisbaer</code> in <code>main_menu.gd</code>. <code>Stats.DEFAULTS</code> bekommt die Schlüssel <code>faenge</code> und <code>fischfang</code>, nach dem Vorbild von <code>abschuesse</code> und <code>rennsiege</code>.</p>
 
 <h4>Dateien in modes/eisbaer/</h4>
 <div class="scroll"><table>
 <tr><th>Datei</th><th>Aufgabe</th></tr>
-<tr><td><code>eisbaer.tscn/.gd</code></td><td>GameMode: Rollen, Ablauf, Fische, Fangen, RPCs, Status. Knoten <code>Feld, Fische, Herde, Anzeige, Kamera</code></td></tr>
-<tr><td><code>snow_field.gd</code></td><td>Klasse <code>SnowField</code>: Maße, Startplätze, freie Punkte, Zeichnung; auf dem Host Wall und Blöcke als <code>StaticBody2D</code></td></tr>
-<tr><td><code>fish_spots.gd</code></td><td>zeichnet die Fische: silberblau mit hellem Schein, damit sie nicht wie die Rutsch-Fische der Eisscholle aussehen</td></tr>
-<tr><td><code>bear_painter.gd</code></td><td>zeichnet den Bären</td></tr>
+<tr><td><code>eisbaer.tscn/.gd</code></td><td>GameMode: Rollen, Ablauf, Fische, Fangen, RPCs, Status, <code>tick(delta)</code> für die Tests. Knoten <code>Feld, Fische, Herde, Anzeige, Kamera</code></td></tr>
+<tr><td><code>snow_field.gd</code></td><td>Klasse <code>SnowField</code>: Maße, Startplätze, freie Punkte, Zeichnung; auf dem Host Wall und Blöcke als <code>StaticBody2D</code> (Vorbild <code>ArenaMap</code>, aber rund)</td></tr>
+<tr><td><code>fish_spots.gd</code></td><td>zeichnet die Fische: silberblau mit hellem Schein, damit man sie nicht mit den Rutsch-Fischen der Eisscholle verwechselt</td></tr>
+<tr><td><code>bear_painter.gd</code></td><td>zeichnet den Bären (wird als <code>painter</code> gesetzt)</td></tr>
 <tr><td><code>bear_overlay.gd</code></td><td>Anzeigen über den Walrossen (<code>z_index</code> 5)</td></tr>
 </table></div>
 
 <h4>Feld</h4>
 <ul>
-<li>Radius <code>radius_basis=340</code> + <code>radius_pro_spieler=30</code> je Spieler aus <code>player_ids</code>. Wall: 48 konvexe Stücke, 60 px dick. Sechs Eisblöcke (Kreis, Radius 40) bei 55 % des Radius. Reibung 0,05, Abprall 0,35 wie das Walross. Kein Zufall: auf allen PCs gleich.</li>
-<li>Bär in der Mitte, Walrosse gleichmäßig auf dem Kreis bei 80 %. Die Kamera steht fest und zeigt das ganze Feld (Muster <code>_fit_camera</code>).</li>
-<li><code>random_free_point(rng, avoid)</code>: 60 px vom Wall, 70 px von Blöcken, möglichst 160 px vom Bären und 80 px von Walrossen. Nach 30 Versuchen gilt der letzte Punkt, der Wall und Blöcke einhält; notfalls ein fester Punkt bei 80 %.</li>
+<li>Radius <code>radius_basis=340</code> + <code>radius_pro_spieler=30</code> je Spieler aus <code>player_ids</code> (bei 12 Spielern 700 px). Der Wall besteht aus 48 konvexen Stücken und ist 60 px dick. Sechs runde Eisblöcke (Radius 40) liegen bei 55 % des Radius. Reibung 0,05 und Abprall 0,35 wie beim Walross. Kein Zufall, das Feld ist auf allen PCs gleich.</li>
+<li>Der Bär steht in der Mitte, die Walrosse gleichmäßig verteilt auf einem Kreis bei 80 % des Radius. Die Kamera steht fest und zeigt das ganze Feld (Muster <code>arena._fit_camera</code>).</li>
+<li><code>random_free_point(rng, avoid)</code>: mindestens 60 px vom Wall und 70 px von Blöcken, möglichst 160 px vom Bären und 80 px von Walrossen. Nach 30 Versuchen gilt der letzte Punkt, der wenigstens Wall und Blöcke einhält; notfalls ein fester Punkt bei 80 %.</li>
 </ul>
 
 <h4>Rollen</h4>
 <ul>
-<li>Der Host hält eine gemischte Warteschlange. <code>prepare_round</code> nimmt den nächsten verbundenen Spieler; ist sie leer, wird neu gemischt, nie derselbe zweimal hintereinander.</li>
-<li>Nach <code>spawn_walruses</code> schickt der Host <code>_set_roles(bear_id, goal)</code> (zuverlässig, also nach dem Erzeugen) und jeder PC setzt den <code>painter</code>. Nur auf dem Host zusätzlich:</li>
+<li>Der Host hält eine gemischte Warteschlange. <code>prepare_round</code> nimmt den nächsten verbundenen Spieler. Ist die Schlange leer, wird neu gemischt, aber nie derselbe zweimal hintereinander.</li>
+<li>Nach <code>spawn_walruses</code> schickt der Host <code>_set_roles(bear_id, goal)</code> (zuverlässig, also nach dem Erzeugen), und jeder PC setzt den <code>painter</code> des Bären. Nur auf dem Host gelten zusätzlich:</li>
 </ul>
 <div class="scroll"><table>
 <tr><th>Wert</th><th>Walross (wie heute)</th><th>Bär</th></tr>
 <tr><td>Masse</td><td>×1</td><td>×3 (<code>mass_factor</code>)</td></tr>
-<tr><td>Beschleunigung / Tempo</td><td>520 / 300</td><td>420 / 290: träge Kurven</td></tr>
-<tr><td>Sprint-Tempo / Pause</td><td>520 / 3 s</td><td>620 / 4 s: hier wird gejagt</td></tr>
+<tr><td>Beschleunigung / Tempo</td><td>520 / 300</td><td>420 / 290 – träge in den Kurven</td></tr>
+<tr><td>Sprint-Tempo / Pause</td><td>520 / 3 s</td><td>620 / 4 s – damit jagt er</td></tr>
 </table></div>
 <ul>
-<li><strong>Aussehen gehört weiter dem Spieler:</strong> weißer Bärenkörper (Maßstab 1,35), Ohren und Tatzen, Ring in der Spielerfarbe, dazu Hut, Brille und Schnurrbart über <code>WalrusPainter.draw_accessories</code>; ein Foto ersetzt auch hier den Kopf. Beim Brüllen offenes Maul, beim Ausrutschen und Sprint dieselben Zeichen wie beim Walross. Der Kollisionskreis bleibt 26 px.</li>
+<li><strong>Das Aussehen gehört weiter dem Spieler:</strong> weißer Bärenkörper (Maßstab 1,35) mit Ohren und Tatzen, ein Ring in der Spielerfarbe, dazu Hut, Brille und Schnurrbart über <code>WalrusPainter.draw_accessories</code>. Hat der Spieler ein Foto, zeichnet <code>bear_painter.gd</code> es rund auf den Kopf, ohne Stoßzähne. Beim Brüllen (<code>FLAG_ROAR</code>) ist das Maul offen, beim Ausrutschen und Sprint gibt es dieselben Zeichen wie beim Walross. Der Kollisionskreis bleibt 26 px.</li>
 </ul>
 
 <h4>Ablauf (Host)</h4>
 <ul>
-<li><code>begin_round</code>: Walrosse dürfen sofort los, der Bär nach <code>baer_start=3.0</code> s Spielzeit. Ist der Bär schon weg oder kein Walross da, endet die Runde sofort.</li>
-<li>Reihenfolge je Tick: Uhr → Fangen → Fische → Ende prüfen. Ende: kein Walross übrig (Bär), sonst Ziel erreicht (Herde), sonst Zeit um (Bär). <code>_finishing</code> verhindert doppeltes Ende.</li>
-<li><strong>Fangen:</strong> Abstand höchstens <code>fang_abstand=60</code> px (etwas mehr als zwei Körperradien), nur wenn der Bär steuern darf und nicht ausrutscht. Dann <code>knock_out()</code> und RPC <code>_caught(peer_id)</code>: roter <code>RingEffect</code>, Sound <code>mampf</code>. Bei mehreren im selben Tick werden alle gefangen. <code>splash_on_death</code> ist aus.</li>
-<li><strong>Fische:</strong> Ziel = <code>fische_pro_walross=5</code> × Walrosse beim Start. Gleichzeitig liegen <code>maxi(2, ceili(Walrosse × 0.75))</code> auf dem Feld, Ersatz nach 1,5 s. Einsammeln ab 44 px; bei mehreren gewinnt das nächste Walross. RPCs <code>_spawn_fish(id, pos)</code> und <code>_take_fish(id, taker, collected)</code>. Der Bär sammelt nicht.</li>
-<li><strong>Punkte</strong> über <code>points_awarded</code>: Fisch 1, Überleben beim Herden-Sieg 2, Fang 2, Bären-Sieg 3. Texte: „Die Herde gewinnt! 4 Walrosse überleben.“, „Horst gewinnt als Eisbär!“.</li>
-<li><strong>Verlassen:</strong> Geht der Bär, endet die Runde ohne Sieger („Der Eisbär ist geflohen!“). Geht ein noch freies Walross, scheidet es ohne Fang-Punkt aus und das Ziel sinkt um seine 5 Fische. Danach Ende prüfen.</li>
-<li><code>letztes_walross</code> wird gerufen, wenn von mehreren nur noch eines frei ist. Uhr anhalten wie <code>_stop_clock</code> der Eisscholle; Rundentoken gegen alte Timer; <code>_mode_state(elapsed)</code> unzuverlässig mit 10/s.</li>
-<li><code>is_match_over</code>: bei <code>runden="alle"</code> sobald kein verbundener Spieler mehr auf seine erste Bären-Runde wartet, sonst nach der gewählten Zahl. <code>on_player_left</code> streicht ihn aus der Warteschlange. Keine Siege-Grenze.</li>
-<li>Statistik <code>fische</code> und <code>record_fall</code> werden <em>nicht</em> benutzt: Sie gehören den Preisen für Möwen und Platscher. Battle Cries und der lauteste Schrei zählen von selbst.</li>
+<li><code>begin_round</code>: Die Walrosse dürfen sofort los, der Bär erst nach <code>baer_start=3.0</code> s Spielzeit. Ist der Bär schon weg oder kein Walross mehr da, endet die Runde sofort.</li>
+<li>Reihenfolge in <code>tick(delta)</code>: Uhr → Fangen → Fische → Ende prüfen. Das Ende: kein Walross übrig → Bär; sonst Ziel erreicht → Herde; sonst Zeit um → Bär. <code>_finishing</code> verhindert ein doppeltes Ende.</li>
+<li><strong>Fangen:</strong> Abstand höchstens <code>fang_abstand=60</code> px (etwas mehr als zwei Körperradien), und nur, wenn der Bär steuern darf (<code>controls_enabled</code>) und nicht ausrutscht. Dann <code>knock_out()</code> und der RPC <code>_caught(peer_id)</code>: roter <code>RingEffect</code>, Sound <code>mampf</code>. Werden im selben Tick mehrere berührt, sind alle gefangen.</li>
+<li><strong>Fische:</strong> Ziel = <code>fische_pro_walross=5</code> × Walrosse beim Start. Gleichzeitig liegen <code>maxi(2, ceili(Walrosse × 0.75))</code> Fische auf dem Feld, Ersatz kommt nach 1,5 s. Eingesammelt wird ab 44 px Abstand; sind mehrere nah genug, bekommt ihn das nächste Walross. RPCs <code>_spawn_fish(id, pos)</code> und <code>_take_fish(id, taker, collected)</code>. Der Bär sammelt nicht.</li>
+<li><strong>Punkte</strong> über <code>points_awarded</code>: Fisch 1, Überleben beim Sieg der Herde 2, Fang 2, Sieg des Bären 3. Texte: „Die Herde gewinnt! 4 Walrosse überleben.“ bzw. „Horst gewinnt als Eisbär!“.</li>
+<li><strong>Verlassen:</strong> Geht der Bär, endet die Runde ohne Sieger („Der Eisbär ist geflohen!“). Geht ein freies Walross, scheidet es ohne Fang-Punkt aus, und das Ziel sinkt um seine 5 Fische. Danach wird das Ende geprüft. Ausgeschiedene merkt sich der Modus in <code>_gone</code>, wie Arena und Rennen.</li>
+<li><code>callout("letztes_walross")</code>, sobald von mehreren nur noch eines frei ist. Die Uhr wird am Ende angehalten (wie <code>_stop_clock</code> im Rennen), ein Rundentoken schützt vor alten Timern, <code>_mode_state(elapsed)</code> geht unzuverlässig 10× pro Sekunde raus.</li>
+<li><code>is_match_over</code>: bei <code>runden="alle"</code>, sobald kein verbundener Spieler mehr auf seine erste Runde als Bär wartet; sonst nach der gewählten Rundenzahl. <code>on_player_left</code> streicht den Spieler aus der Warteschlange. Eine Grenze für Rundensiege gibt es nicht.</li>
+<li>Statistik: <code>faenge</code> und <code>fischfang</code>, gezeigt über <code>get_stat_columns()</code> als „Fänge“ und „Fische“. <code>fische</code> und <code>record_fall</code> werden <em>nicht</em> benutzt, denn sie gehören zu den Preisen für Möwen und Platscher.</li>
 </ul>
 
 <h4>Anzeige, Bots, Config</h4>
 <ul>
-<li>Statuszeile für Walrosse: „Fische 7/20 · Walrosse 4/5 · 0:43“; für den Bären vorweg „Du bist der EISBÄR – fang alle!“. Ein Text in der Bildmitte ginge unter, weil der Countdown dasselbe Feld benutzt; deshalb steht in den ersten Sekunden zusätzlich „EISBÄR“ samt Pfeil über dem Bären.</li>
-<li><code>bot_driver</code>: Walross-Bots laufen zum nächsten Fisch und weichen unter 220 px vor dem Bären aus, mit Sprint. Bär-Bots jagen das nächste Walross. Beide weichen Blöcken seitlich aus und brauchen nur synchronisierte Daten (<code>--bot</code> auf Clients).</li>
-<li>Test-Argument <code>--modus=eisbaer</code> in <code>main_menu.gd</code>: nach dem Hosten <code>Network.set_lobby_mode</code>.</li>
+<li>Statuszeile für Walrosse: „Fische 7/20 · Walrosse 4/5 · 0:43“; für den Bären steht davor „Du bist der EISBÄR – fang alle!“. Gefangene sehen „Gefangen – du schaust zu.“. Ein Text in der Bildmitte ginge unter, weil der Countdown dieselbe Stelle benutzt. Deshalb steht in den ersten Sekunden zusätzlich „EISBÄR“ mit Pfeil über dem Bären.</li>
+<li><code>herd.bot_driver</code>: Walross-Bots laufen zum nächsten Fisch und weichen dem Bären unter 220 px aus, auch per Sprint. Der Bär-Bot jagt das nächste Walross. Beide weichen Blöcken seitlich aus und brauchen nur synchronisierte Daten, damit <code>--bot</code> auch auf Clients funktioniert.</li>
 </ul>
 <pre><code>[eisbaer]
 name="Herde gegen Eisbär"
 beschreibung="Einer ist der Eisbär. Alle anderen sammeln Fische und lassen sich nicht fangen."
 szene="res://modes/eisbaer/eisbaer.tscn"
-lobby_optionen=[{"key": "runden", "name": "Runden", "werte": {
-"alle": "Jeder einmal Bär", "3": "3", "6": "6"}}]
 runden="alle"
+lobby_optionen=[
+{"key": "runden", "name": "Runden", "werte": {"alle": "Jeder einmal Bär", "3": "3", "6": "6"}}
+]
 countdown=3.0
-rundenzeit=75.0</code></pre>
-<p>Der Abschnitt steht <em>hinter</em> <code>[eisscholle]</code>, denn der erste Modus der Datei ist die Voreinstellung.</p>
+rundenzeit=75.0
+baer_start=3.0
+radius_basis=340.0
+radius_pro_spieler=30.0
+fische_pro_walross=5
+fang_abstand=60.0
+baer_masse=3.0
+baer_beschleunigung=420.0
+baer_tempo=290.0
+baer_sprint=620.0
+baer_sprint_pause=4.0
+punkte_fisch=1
+punkte_ueberleben=2
+punkte_fang=2
+punkte_baer_sieg=3</code></pre>
+<p>Jeder Wert bekommt in der Datei einen Kommentar wie bei <code>[rennen]</code>. Der Abschnitt kommt <em>ans Ende</em> der Datei, denn der erste Modus ist die Voreinstellung (Tests prüfen <code>get_mode_ids()[0] == "eisscholle"</code>).</p>
 </section>
 
 <section id="bruellen" class="card">
 <h3>Paket 2 · Gemeinsam brüllen verjagt den Bären</h3>
 <figure>
 <svg viewBox="0 0 400 296" role="img" aria-labelledby="d2t">
-<title id="d2t">Zustände des Bären: jagt, flieht, unbeeindruckt</title>
+<title id="d2t">Zustände des Bären: jagt, flieht, lässt sich nicht verjagen</title>
 <rect class="box" x="100" y="10" width="200" height="54" rx="8"/>
 <text class="b" x="200" y="33" text-anchor="middle">Bär jagt</text>
 <text class="m" x="200" y="52" text-anchor="middle">Anzeige: 1 von 2 brüllen</text>
@@ -226,17 +253,17 @@ rundenzeit=75.0</code></pre>
 <text class="m" x="200" y="270" text-anchor="middle">jagt wieder, Schreie zählen nicht</text>
 <path class="ln" d="M80 255H40V37H94"/><path class="hd" d="M90 31v12l10-6z"/>
 </svg>
-<figcaption>Die Pause nach der Flucht verhindert, dass große Gruppen den Bären dauerhaft aussperren.</figcaption>
+<figcaption>Die Pause nach der Flucht verhindert, dass eine große Gruppe den Bären dauerhaft aussperrt.</figcaption>
 </figure>
 
 <h4>Was zählt als gemeinsames Brüllen?</h4>
 <ul>
-<li>Mindestens Stufe 2 (Brüllen), höchstens <code>bruell_reichweite=420</code> px vom Bären entfernt im Moment des Schreis, je Walross einmal, alle binnen <code>bruell_fenster=1.0</code> s. Das Fenster ist so groß, weil das Mikrofon je nach Schreilänge nach 0,3–0,7 s auslöst und die Taste erst beim Loslassen.</li>
-<li>Nötig sind bei einem freien Walross 1, sonst <code>maxi(2, ceili(freie Walrosse / 3.0))</code>:</li>
+<li>Mindestens Stufe 2 (Brüllen), im Moment des Schreis höchstens <code>bruell_reichweite=420</code> px vom Bären entfernt, jedes Walross nur einmal, alle binnen <code>bruell_fenster=1.0</code> s. Das Fenster ist so groß, weil das Mikrofon je nach Schreilänge erst nach 0,3–0,7 s auslöst (<code>MIN_SCREAM_TIME</code>/<code>MAX_SCREAM_TIME</code>) und die Taste E erst beim Loslassen.</li>
+<li>Ist nur noch ein Walross frei, reicht 1 Schrei; sonst sind <code>maxi(2, ceili(freie Walrosse / 3.0))</code> nötig:</li>
 </ul>
 <div class="scroll"><table>
 <tr><th>Freie Walrosse</th><th>Nötige Schreie</th><th>Wirkung</th></tr>
-<tr><td>1</td><td>1, aber Urschrei (Stufe 3)</td><td>Flucht nur 2 s – so ist auch ein Spiel zu zweit möglich</td></tr>
+<tr><td>1</td><td>1, aber nur ein Urschrei (Stufe 3)</td><td>Flucht nur 2 s – so geht auch ein Spiel zu zweit</td></tr>
 <tr><td>2–6</td><td>2</td><td>Flucht 4 s</td></tr>
 <tr><td>7–9</td><td>3</td><td>Flucht 4 s</td></tr>
 <tr><td>10–11</td><td>4</td><td>Flucht 4 s</td></tr>
@@ -248,92 +275,110 @@ func roarers(now: float, window: float) -&gt; Array[int]   # gültige Schreier
 func remove(peer_id: int) -&gt; void                       # gefangen oder gegangen
 func clear() -&gt; void
 static func needed(free_walruses: int) -&gt; int</code></pre>
-<p>Der Modus hört auf <code>herd.battle_cry_performed</code> und prüft die Schwelle nach jedem Schrei und nach jedem Fang. Schreie während Flucht und Pause werden nicht gesammelt; bei Auslösung und Rundenwechsel <code>clear()</code>.</p>
+<p>Der Modus hört auf <code>herd.battle_cry_performed</code> (kommt sofort beim Schrei, die Stufe enthält schon das Megafon) und prüft die Schwelle nach jedem Schrei und nach jedem Fang. Schreie während der Flucht und der Pause werden nicht gesammelt. Beim Auslösen und beim Rundenwechsel gibt es <code>clear()</code>.</p>
 
-<h4>Kern: Druckwelle wählbar, Eingabe ersetzbar</h4>
-<pre><code># heute, walrus_herd.gd in _resolve_cries(): Abstand, Stärke, receive_push
-# neu: dieser Block wird eine Funktion, der Modus darf davor entscheiden
+<h4>Kern: die Druckwelle als eigene Funktion</h4>
+<pre><code># heute, walrus_herd.gd in _resolve_cries(): ohne cry_effect rechnet die
+# Schleife Abstand und Stärke selbst und ruft target.receive_push(...)
+# neu: dieser Block wird öffentlich, das Verhalten bleibt gleich
 func push_by_cry(source: Walrus, target: Walrus, level: int, counter: float) -&gt; void
-var cry_effect: Callable   # func(source, target, level, counter) -&gt; void
 # in der Schleife:
 if cry_effect.is_valid(): cry_effect.call(source, target, level, counter)
 else: push_by_cry(source, target, level, counter)
 
-# walrus.gd – ersetzt InputSync, solange gesetzt und controls_enabled
-var input_source: Callable   # func() -&gt; Dictionary</code></pre>
-<p><code>counter</code> ist <code>CRY_COUNTER_FACTOR</code>, wenn das Ziel selbst gerade brüllt, sonst 1. Der Modus ruft <code>push_by_cry</code> nur auf, wenn Quelle oder Ziel der Bär ist: Walrosse stoßen sich beim gemeinsamen Brüllen nicht mehr weg. Der Schrei des Bären schubst wie gewohnt.</p>
+# eisbaer.gd – herd.cry_effect = _on_cry_effect
+func _on_cry_effect(source, target, level, counter) -&gt; void:
+    if source.peer_id == bear_id or target.peer_id == bear_id:
+        herd.push_by_cry(source, target, level, counter)</code></pre>
+<p>Damit stoßen sich Walrosse beim gemeinsamen Brüllen nicht mehr gegenseitig weg. Schreie zwischen Walross und Bär schubsen weiter wie gewohnt, wegen der dreifachen Masse wirkt das auf den Bären aber nur schwach.</p>
 
-<h4>Flucht</h4>
+<h4>Flucht – ohne neuen Haken, über den vorhandenen Wind</h4>
+<pre><code># eisbaer.gd (Host), jeden Tick, solange die Flucht läuft
+bear.controls_enabled = false   # kein Fangen, kein Sprint, kein Brüllen
+bear.wind = _flee_dir(bear) * float(get_setting("flucht_tempo", 380.0))
+bear.facing = bear.wind.angle()
+# Ende der Flucht und jedes Rundenende
+bear.wind = Vector2.ZERO
+bear.controls_enabled = true    # nur am Flucht-Ende, nicht beim Rundenende</code></pre>
 <ul>
-<li>Der Host setzt <code>input_source</code> des Bären: Richtung zum Fluchtpunkt, keine Aktionen. Fluchtpunkt = von 24 Punkten bei 85 % des Radius der mit dem größten Abstand zum nächsten freien Walross, beim Start der Flucht bestimmt. Vor einem Block weicht die Richtung seitlich aus.</li>
-<li>Beim Start: <code>sprint_time</code>, <code>anchor_time</code>, <code>slip_time</code> und <code>roar_time</code> auf 0, <code>cry_cd</code> mindestens Fluchtdauer, <code>max_speed</code> ×1,25. Am Ende und bei jedem Rundenende alles zurück.</li>
-<li>Fangen ist aus, solange die Flucht läuft. RPC <code>_bear_state(state, until)</code> (zuverlässig) verteilt Zustand und Endzeit.</li>
-<li>Jeder Schreier bekommt 1 Punkt („Bär verjagt“). <code>announcement</code> „BÄR VERJAGT!“, Sound <code>baer_flucht</code>.</li>
+<li><code>Walrus.wind</code> ist laut Kommentar das Zieltempo in px/s und wirkt auch ohne Steuerung. Eine eigene Eingabe-Quelle braucht es deshalb nicht. Das wäre auch gar nicht möglich, ohne den Kern zu ändern, denn <code>InputSync</code> überschreibt die Eingabe eines echten Spielers mit jedem Paket.</li>
+<li>Der Fluchtpunkt wird beim Start der Flucht bestimmt: Von 24 Punkten auf 85 % des Radius gewinnt der, der am weitesten vom nächsten freien Walross entfernt ist. <code>_flee_dir</code> weicht vor einem Block seitlich aus.</li>
+<li>Der RPC <code>_bear_state(state, until)</code> (zuverlässig) verteilt Zustand und Endzeit an alle PCs.</li>
+<li>Jeder Schreier bekommt 1 Punkt („Bär verjagt“) und zählt in der Statistik <code>verjagt</code> (neue Spalte „Bär verjagt“). Dazu <code>announcement</code> „BÄR VERJAGT!“ und der Sound <code>baer_flucht</code>.</li>
 </ul>
+<pre><code>; neu in [eisbaer]
+bruell_reichweite=420.0
+bruell_fenster=1.0
+flucht_dauer=4.0
+flucht_dauer_allein=2.0
+flucht_tempo=380.0
+baer_immun=6.0
+punkte_verjagt=1</code></pre>
 
 <h4>Anzeige</h4>
 <ul>
-<li>Kreis um den Bären in Brüll-Reichweite (dezent), darüber je nötigem Schrei ein Punkt, der sich in der Farbe des Schreiers füllt und nach 1 s leert. RPC <code>_roar_progress(ids, needed)</code> bei Änderung; dieselbe Anzeige grau während der Pause.</li>
-<li>Fliehender Bär: Schweißtropfen und blauer Ring. Statuszeile ergänzt „Zusammen brüllen: 2“ bzw. „Bär flieht!“ oder „Bär unbeeindruckt (3 s)“.</li>
-<li><code>beschreibung</code> ergänzen: „… Brüllt gemeinsam, um ihn zu verjagen!“ Der README-Abschnitt empfiehlt für diesen Modus Push-to-Roar.</li>
-<li><code>bot_driver</code> bleibt; Bots brüllen weiter zufällig über <code>_bot_maybe_cry</code>.</li>
+<li>Ein dezenter Kreis um den Bären zeigt die Brüll-Reichweite. Darüber steht für jeden nötigen Schrei ein Punkt, der sich in der Farbe des Schreiers füllt und nach 1 s wieder leert. Der RPC <code>_roar_progress(ids, needed)</code> geht nur bei Änderungen raus. Während der Pause ist dieselbe Anzeige grau.</li>
+<li>Der fliehende Bär hat Schweißtropfen und einen blauen Ring. Die Statuszeile ergänzt „Zusammen brüllen: 2“, „Bär flieht!“ oder „Bär unbeeindruckt (3 s)“.</li>
+<li><code>beschreibung</code> wird ergänzt: „… Brüllt gemeinsam, um ihn zu verjagen!“ Der README-Abschnitt empfiehlt für diesen Modus Push-to-Roar.</li>
+<li>Bots brüllen weiter zufällig über <code>_bot_maybe_cry</code>. Das reicht für Netztests; ob die Schwelle stimmt, prüfen die Headless-Tests gezielt.</li>
 </ul>
 </section>
 </section>
 
 <section id="entscheidungen">
-<h2>Offene Entscheidungen</h2>
-<p>Ohne Antwort im Pull Request gilt die Empfehlung.</p>
-<div class="q"><h3>1 · Was passiert mit Gefangenen?</h3>
-<p><strong>A:</strong> raus bis zum Rundenende – „überleben“ zählt wirklich, höchstens gut eine Minute Pause. <strong>B:</strong> nach 10 s zurück am Rand – niemand wartet, aber der Bär kann fast nur über die Zeit gewinnen. <strong>C:</strong> Mitspieler befreien Gefangene durch Berühren – viel Teamspiel, aber deutlich schwerer auszubalancieren.</p>
-<p><strong>Empfehlung: A.</strong></p></div>
-<div class="q"><h3>2 · Muss man zum Brüllen nah am Bären sein?</h3>
-<p><strong>A:</strong> ja, 420 px – man muss Mut beweisen und sich sammeln. <strong>B:</strong> nein, überall – einfacher, aber man brüllt dann gefahrlos aus der Ecke.</p>
-<p><strong>Empfehlung: A.</strong></p></div>
-<div class="q"><h3>3 · Wie lang ist ein Match?</h3>
-<p><strong>A:</strong> jeder einmal Bär – fair, bei 12 Spielern aber bis zu 17 Minuten. <strong>B:</strong> fest 6 Runden – planbar, in großen Gruppen wird nicht jeder Bär.</p>
-<p><strong>Empfehlung: A</strong> als Standard; kürzere Matches (3 oder 6) wählt der Host in der Lobby.</p></div>
+<h2>Entscheidungen</h2>
+<p>Die erste Fassung dieses Plans (#37) hatte drei offene Fragen. Mit dem Merge gelten die Empfehlungen als angenommen. Sie stehen hier nur noch, damit man sie nachvollziehen kann; die Überarbeitung wirft keine neue Frage auf.</p>
+<div class="q"><h3>1 · Gefangene bleiben bis zum Rundenende draußen</h3>
+<p>Verworfen wurden: Rückkehr nach 10 s (dann gewinnt der Bär fast nur noch über die Zeit) und Befreien durch Berühren (schwer auszubalancieren). So zählt „überleben“ wirklich, und die Pause dauert höchstens gut eine Minute.</p></div>
+<div class="q"><h3>2 · Zum Brüllen muss man nah am Bären sein (420 px)</h3>
+<p>Wer verjagen will, muss sich sammeln und Mut zeigen. Überall gültige Schreie würden aus der sicheren Ecke kommen.</p></div>
+<div class="q"><h3>3 · Standard: Jeder ist einmal Bär</h3>
+<p>Das ist fair, dauert bei 12 Spielern aber bis zu 17 Minuten. Kürzere Matches (3 oder 6 Runden) wählt der Host in der Lobby.</p></div>
 </section>
 
 <section id="risiken">
 <h2>Risiken</h2>
 <div class="scroll"><table>
 <tr><th>Risiko</th><th>Umgang</th></tr>
-<tr><td>Ein lauter Nachbar löst im selben Raum mehrere Mikrofone aus</td><td>Brüll-Test und Push-to-Roar (vorhanden), README-Hinweis. Wer ausgelöst wird, steht 0,5 s still und hat 8 s Pause. Ganz verhindern lässt es sich nicht.</td></tr>
-<tr><td>Bär oder Herde zu stark</td><td>Alle Werte in <code>[eisbaer]</code>, per <code>--mode-set</code> probierbar; Probespiel mit 3, 6 und 12 Teilnehmern (Bots), Siegquoten im Pull Request nennen.</td></tr>
-<tr><td>Team-Siege blähen Rundensiege in der Abend-Wertung auf</td><td>Akzeptiert: Dort zählen zuerst Matchsiege. Innerhalb des Modus haben alle dieselben Chancen.</td></tr>
-<tr><td>Kern-Haken ändern die Eisscholle</td><td>Ungesetzt = heutiges Verhalten. Vorhandene Tests bleiben unverändert grün.</td></tr>
-<tr><td>Rollen kommen vor den Walrossen an</td><td>Beide RPCs zuverlässig auf demselben Kanal. Fehlt das Walross trotzdem, merkt sich der Modus die Rolle und setzt sie im nächsten <code>_process</code>.</td></tr>
-<tr><td>Bär geht während des Countdowns</td><td><code>begin_round</code> prüft die Rollen erneut – <code>match.gd</code> nimmt ein Rundenende erst ab dann an.</td></tr>
-<tr><td>Walross tunnelt durch den Wall</td><td>60 px dick; Test mit 2000 px/s.</td></tr>
-<tr><td>Parallele Arbeit (#23, #30, #31)</td><td>Keine neuen Zustands-Bits, eigene Dateien, abgestimmte Haken. Vor jedem Paket auf <code>main</code> aufsetzen.</td></tr>
+<tr><td>Ein lauter Nachbar löst im selben Raum mehrere Mikrofone aus</td><td>Brüll-Test und Push-to-Roar gibt es schon, dazu ein Hinweis im README. Wer ausgelöst wird, steht 0,5 s still und hat 8 s Pause. Ganz verhindern lässt es sich nicht.</td></tr>
+<tr><td>Bär oder Herde zu stark</td><td>Alle Werte stehen in <code>[eisbaer]</code> und lassen sich per <code>--mode-set</code> ausprobieren. Probespiele mit 3, 6 und 12 Teilnehmern (Bots); die Siegquoten stehen im Pull Request.</td></tr>
+<tr><td>Team-Siege blähen die Rundensiege in der Abend-Wertung auf</td><td>Akzeptiert: Dort zählen zuerst Matchsiege (<code>evening.gd</code>). Innerhalb des Modus haben alle dieselbe Chance.</td></tr>
+<tr><td>Kern-Haken verändern andere Modi</td><td>Ohne gesetzten Haken bleibt alles wie heute. <code>push_by_cry</code> ist reine Auslagerung; <code>test_schollen</code>, <code>test_arena</code> und <code>test_rennen</code> (inklusive <code>_test_cry_hooks_default</code>) bleiben grün.</td></tr>
+<tr><td>Rollen kommen vor den Walrossen an</td><td>Beide RPCs sind zuverlässig und laufen auf demselben Kanal. Fehlt das Walross trotzdem, merkt sich der Modus die Rolle und setzt sie im nächsten <code>_process</code>.</td></tr>
+<tr><td>Bär geht während des Countdowns</td><td><code>begin_round</code> prüft die Rollen erneut, denn <code>match.gd</code> nimmt ein Rundenende erst ab dann an.</td></tr>
+<tr><td>Ein Walross tunnelt durch den Wall</td><td>Der Wall ist 60 px dick und <code>continuous_cd</code> ist an. Ein Test schickt ein Walross mit 2000 px/s gegen den Wall.</td></tr>
+<tr><td>Wind bleibt nach der Flucht hängen</td><td><code>end_round</code>, <code>prepare_round</code> und das Flucht-Ende setzen <code>wind</code> auf null; dafür gibt es einen eigenen Test.</td></tr>
+<tr><td>Parallele Arbeit zählt die Protokollversion hoch</td><td>Immer vom aktuellen <code>main</code> aus um eins erhöhen und die Zeile in <code>test_arena.gd</code> mitziehen. Keine neuen Zustands-Bits (<code>FLAG_*</code> bis 8192 sind belegt).</td></tr>
 </table></div>
 </section>
 
 <section id="tests">
 <h2>Tests</h2>
-<p>Neu: <code>tests/test_eisbaer.gd</code>, headless nach dem Muster von <code>test_ereignisse.gd</code> (Modus ohne Netz, Uhr von Hand), in Paket 2 erweitert. Vorher <code>--headless --import</code>. <code>test_lobby_optionen.gd</code> prüft die Option <code>runden</code>.</p>
+<p>Neu ist <code>tests/test_eisbaer.gd</code>, headless nach dem Muster von <code>test_rennen.gd</code>: <code>_make_mode(count, extra)</code> ohne Netz, die Uhr läuft von Hand über <code>mode.tick(STEP)</code>. Paket 2 erweitert die Datei. Vorher einmal <code>--headless --import</code>. <code>test_lobby_optionen.gd</code> prüft die Option <code>runden</code>. Die CI baut weiterhin nur die Exporte; sie müssen grün bleiben.</p>
 <div class="scroll"><table>
 <tr><th>Akzeptanzkriterium</th><th>Nachweis</th></tr>
-<tr><td>Ein Bär, alle anderen Walrosse; wählbar und mit 2–12 Spielern spielbar (P1)</td><td>Startplätze für 2–12 überlappungsfrei im Feld; jeder genau einmal Bär, dann Matchende; feste Rundenzahl; erster Modus bleibt <code>eisscholle</code>; Bärwerte nur beim Bären.</td></tr>
-<tr><td>Walrosse sammeln Fische und müssen überleben (P1)</td><td>Einsammeln zählt einmal und gibt 1 Punkt, Bär sammelt nicht; Ziel erreicht → nur freie Walrosse bekommen den Sieg; letzter gefangen, Zeit um → Bär; beides im selben Tick → Bär; kein Fangen in den ersten 3 s; alle Fischpunkte frei.</td></tr>
-<tr><td>Team-Sieg im Match (P1)</td><td><code>team_round_finished</code> erhöht genau die genannten Siege, leer = niemand; <code>round_finished</code> wie bisher.</td></tr>
-<tr><td>Verlassen stört nicht (P1)</td><td>Bär geht im Countdown und in der Runde; Walross geht; nur noch ein Spieler → Matchabbruch wie bisher.</td></tr>
-<tr><td>Mehrere brüllen gleichzeitig → Bär verjagt (P2)</td><td><code>RoarPact</code>: Tabelle, Fenster 1,0 s innen und außen, doppelter Schreier, Stufe 1 zählt nicht, zu weit weg zählt nicht, letztes Walross nur mit Urschrei, Fang senkt die Schwelle. Modus: Bär flieht 4 s von der Herde weg und fängt nicht, danach steuerbar, 6 s immun, Werte nach Rundenende zurückgesetzt.</td></tr>
-<tr><td>Herde stört sich nicht beim Brüllen (P2)</td><td>Walross → Walross kein Stoß, Walross ↔ Bär Stoß; ohne Haken Druckwelle wie heute.</td></tr>
-<tr><td>Wall hält, Bots spielen (P1)</td><td>Walross mit 2000 px/s bleibt im Feld; 5 Bots beenden ein Match mit 3 Runden ohne Skriptfehler.</td></tr>
-<tr><td>Auf allen PCs gleich</td><td>Je Paket Host + 2 Clients mit Bots: gleiche <code>[Eisbaer]</code>-Logzeilen (Rolle, Fang, Fisch, verjagt, Ende). Einmal mit Fenster: Screenshots von Host und Client. Danach ein Match Eisscholle.</td></tr>
+<tr><td>Ein Bär, alle anderen Walrosse; in der Lobby wählbar, mit 2–12 Spielern spielbar (P1)</td><td>Startplätze für 2–12 Spieler überlappen nicht und liegen im Feld. Jeder ist genau einmal Bär, dann endet das Match; feste Rundenzahl geht auch. Erster Modus bleibt <code>eisscholle</code>. Bärwerte (Masse, Tempo, Painter) gibt es nur beim Bären.</td></tr>
+<tr><td>Walrosse sammeln Fische und müssen überleben (P1)</td><td>Ein Fisch zählt einmal und gibt 1 Punkt, der Bär sammelt nicht. Ziel erreicht → nur freie Walrosse bekommen den Sieg. Letztes Walross gefangen oder Zeit um → Bär gewinnt; beides im selben Tick → Bär. In den ersten 3 s fängt der Bär nicht. Alle Fischpunkte liegen frei.</td></tr>
+<tr><td>Team-Sieg im Match (P1)</td><td><code>team_round_finished</code> erhöht genau die genannten Siege, eine leere Liste heißt: niemand. <code>round_finished</code> funktioniert wie bisher.</td></tr>
+<tr><td>Kern-Haken ändern nichts ohne Wirkung (P1)</td><td><code>mass_factor</code> 1,0 → Masse wie heute, 3,0 → dreifach. Ohne <code>painter</code> zeichnet <code>WalrusPainter</code> (der Bildvergleich in <code>test_walross_bild.gd</code> bleibt gleich).</td></tr>
+<tr><td>Verlassen stört nicht (P1)</td><td>Bär geht im Countdown und während der Runde; ein Walross geht; ist nur noch ein Spieler übrig, bricht das Match ab wie bisher.</td></tr>
+<tr><td>Mehrere brüllen gleichzeitig → Bär verjagt (P2)</td><td><code>RoarPact</code>: die Tabelle, Fenster 1,0 s knapp innen und knapp außen, doppelter Schreier, Stufe 1 zählt nicht, zu weit weg zählt nicht, letztes Walross nur mit Urschrei, ein Fang senkt die Schwelle. Im Modus: Der Bär flieht 4 s von der Herde weg und fängt nicht, ist danach wieder steuerbar und 6 s immun; <code>wind</code> und Steuerung sind nach dem Rundenende zurückgesetzt.</td></tr>
+<tr><td>Die Herde stört sich beim Brüllen nicht (P2)</td><td>Walross → Walross: kein Stoß. Walross ↔ Bär: Stoß. Ohne Haken ist die Druckwelle wie heute.</td></tr>
+<tr><td>Wall hält, Bots spielen (P1)</td><td>Ein Walross mit 2000 px/s bleibt im Feld. 5 Bots spielen ein Match mit 3 Runden ohne Skriptfehler zu Ende.</td></tr>
+<tr><td>Auf allen PCs gleich (P1 und P2)</td><td>Host und 2 Clients mit Bots schreiben dieselben <code>[Eisbaer]</code>-Logzeilen (Rolle, Fang, Fisch, verjagt, Ende). Einmal mit Fenster: Screenshots von Host und Client. Danach läuft ein Match Eisscholle, Arena und Rennen.</td></tr>
 </table></div>
-<pre><code>Godot --headless --path . -- --name=Horst --host --modus=eisbaer --autostart=3 --bot ^
-  --mode-set=runden:3,rundenzeit:30.0 --quit=180</code></pre>
+<pre><code>%GODOT% --headless --path . -s res://tests/test_eisbaer.gd
+start "" %GODOT% --headless --path . -- --profil=horst --name=Horst --host --modus=eisbaer --autostart=3 --bot --mode-set=runden:3,rundenzeit:30.0 --quit=180
+start "" %GODOT% --headless --path . -- --profil=erna  --name=Erna  --join=127.0.0.1 --bot --quit=180
+start "" %GODOT% --headless --path . -- --profil=kalle --name=Kalle --join=127.0.0.1 --bot --quit=180</code></pre>
 </section>
 
 <section id="reihenfolge">
 <h2>Umsetzungsreihenfolge</h2>
 <ol>
-<li><a href="#jagd">Paket 1</a>: <code>team_round_finished</code> mit Test → Haken in Walross und Herde → <code>SnowField</code> → Rollen und Ablauf → Fische und Fangen → Bär zeichnen, Status → Bots, <code>--modus</code>, Config, Sound <code>mampf</code>.</li>
-<li><a href="#bruellen">Paket 2</a>: <code>RoarPact</code> mit Tests → <code>push_by_cry</code> und <code>cry_effect</code> → Flucht mit <code>input_source</code> → Anzeige und Sound <code>baer_flucht</code>.</li>
-<li>In jedem Paket zuletzt: README, Protokollversion, alle vorhandenen Headless-Tests, Drei-Instanzen-Lauf.</li>
+<li><a href="#jagd">Paket 1</a>: <code>team_round_finished</code> und <code>_finish_round</code> mit Test → <code>mass_factor</code> und <code>painter</code> → <code>SnowField</code> mit Wall-Test → Rollen und Ablauf → Fische und Fangen → Bär zeichnen, Overlay, Status → Bots, Config, Stats-Schlüssel, Sound <code>mampf</code>.</li>
+<li><a href="#bruellen">Paket 2</a>: <code>RoarPact</code> mit Tests → <code>push_by_cry</code> auslagern und <code>cry_effect</code> setzen → Flucht über <code>wind</code> → Anzeige, Statistik <code>verjagt</code>, Sound <code>baer_flucht</code>.</li>
+<li>In jedem Paket zum Schluss: README, Protokollversion samt Zeile in <code>test_arena.gd</code>, alle vorhandenen Headless-Tests, Lauf mit drei Instanzen.</li>
 </ol>
 </section>
 
