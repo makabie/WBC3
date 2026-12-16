@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan #62 – Spiel mit Bots</title>
+<style>
+:root { color-scheme: light dark; --bg:#f7fafc; --fg:#1b2733; --mut:#55687a; --card:#fff; --line:#d3dfe9; --acc:#0b6aa8; --code:#edf3f8; --soft:#e3f0fa; --warn:#fdf1dc; --bot:#e8f6ec; --botl:#3c9a5a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0f1720; --fg:#e4edf5; --mut:#9db0c2; --card:#172330; --line:#2d3f51; --acc:#6cc0f5; --code:#0b1219; --soft:#16324a; --warn:#3a2e17; --bot:#163222; --botl:#6fd492; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:820px; margin:0 auto; padding:0 20px 80px; overflow-wrap:break-word; }
+h1 { font-size:clamp(1.7rem,6vw,2.5rem); line-height:1.15; margin:.3em 0; }
+h2 { font-size:1.5rem; line-height:1.25; margin:0 0 .6em; color:var(--acc); }
+h3 { font-size:1.2rem; line-height:1.3; margin:1.4em 0 .5em; }
+h4 { font-size:1rem; margin:1.4em 0 .3em; }
+main > section { padding:44px 0; border-top:1px solid var(--line); }
+main > section:first-child { border-top:0; padding-top:60px; }
+.part { margin:60px 0 0; padding:26px 22px; background:var(--soft); border-radius:12px; border-top:0; }
+.part p { margin:0; }
+.lead { font-size:1.2rem; }
+.mut { color:var(--mut); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:22px; margin:24px 0; }
+.q { background:var(--warn); border-radius:12px; padding:18px 22px; margin:18px 0; }
+.q p { margin:.4em 0; }
+.draft { display:inline-block; background:var(--warn); border-radius:6px; padding:2px 8px; font-size:.8rem; font-weight:600; }
+a { color:var(--acc); }
+code { background:var(--code); padding:.1em .3em; border-radius:4px; font-size:.87em; overflow-wrap:anywhere; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; font-size:.82rem; line-height:1.5; }
+pre code { background:none; padding:0; font-size:1em; overflow-wrap:normal; white-space:pre; }
+.scroll { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-size:.93rem; }
+th,td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); overflow-wrap:normal; min-width:90px; }
+li { margin:.3em 0; }
+figure { margin:24px 0; }
+figcaption { color:var(--mut); font-size:.9rem; }
+svg { display:block; width:100%; max-width:640px; height:auto; margin:0 auto 12px; }
+svg text { fill:var(--fg); font:13px system-ui,-apple-system,"Segoe UI",sans-serif; }
+svg .b { font-weight:700; }
+svg .m { fill:var(--mut); font-size:12px; }
+svg .s { font-size:12px; }
+svg .box { fill:var(--card); stroke:var(--line); stroke-width:1.5; }
+svg .hot { fill:var(--soft); stroke:var(--acc); stroke-width:1.5; }
+svg .new { fill:var(--bot); stroke:var(--botl); stroke-width:1.5; stroke-dasharray:5 3; }
+svg .btn { fill:var(--soft); stroke:var(--acc); stroke-width:1; }
+svg .off { fill:var(--code); stroke:var(--line); stroke-width:1; }
+svg .ln { stroke:var(--acc); stroke-width:2; fill:none; }
+svg .hd { fill:var(--acc); }
+svg .g { fill:var(--botl); }
+.pk { display:inline-block; background:var(--bot); border:1px solid var(--botl); border-radius:6px; padding:1px 8px; font-size:.85rem; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+
+<section id="titel">
+<p class="mut">Plan zu Issue #62 · Teil 1: das Erlebnis · Teil 2: der Bau</p>
+<h1>Spiel mit Bots</h1>
+<p class="lead">Der Host kann in der Lobby Bots dazuholen oder freie Plätze automatisch mit Bots auffüllen. Für jeden Bot stellt er Leicht, Mittel oder Schwer ein. So kann man auch zu zweit oder ganz allein ein volles Match in jedem Modus spielen.</p>
+</section>
+
+<section id="problem">
+<h2>Problem</h2>
+<ul>
+<li><strong>Allein oder zu zweit ist wenig los.</strong> Ein Match braucht mindestens 2 Spieler. Die Scholle, die Arena und das Rennen machen aber erst ab vier, fünf Walrossen Spaß. Und wer als Erster auf der Party ist, kann ohne Mitspieler gar nicht anfangen. Hier steht dann „Warte auf Mitspieler (min. 2) ...“.</li>
+<li><strong>Bots gibt es nur für Entwickler.</strong> Der Übungsplatz (<code>core/walrus/sandbox.tscn</code>, im Editor mit F6) hat 3 feste Bots, kennt aber keinen Spielmodus. Im echten Match steuert ein Bot nur über das Startargument <code>--bot</code>, und dafür braucht er eine eigene Spielinstanz pro Walross. In der Lobby taucht das Wort „Bot“ nirgends auf.</li>
+<li><strong>Bots sind immer gleich gut.</strong> Ihr Verhalten steht fest im Code, mit festen Zufallschancen (z. B. <code>randf() &lt; 0.02</code> für den Sprint). Für Anfänger und Profis am selben Abend passt das nicht.</li>
+</ul>
+</section>
+
+<section id="nachher">
+<h2>Nach der Änderung</h2>
+<p>Alles spielt sich in der <strong>Lobby des Hosts</strong> ab. Mitspieler sehen die Bots in der Spielerliste, können sie aber nicht verändern. Die Optionen des Modus funktionieren genauso.</p>
+
+<h3>Die Lobby – vorher (heute)</h3>
+<figure>
+<svg viewBox="0 0 640 330" role="img" aria-label="Heutige Lobby aus Sicht des Hosts">
+<rect class="box" x="1" y="1" width="638" height="328" rx="10"/>
+<text x="20" y="28" class="s">Du bist der Host. Andere finden dein Spiel automatisch oder per IP: 192.168.178.20</text>
+<text x="20" y="56">Spieler (1/12):</text>
+<rect class="off" x="20" y="64" width="600" height="56" rx="4"/>
+<text x="32" y="86" fill="#e6194b">Horst  (Host)  (du)</text>
+<text x="20" y="146">Spielmodus:</text>
+<rect class="btn" x="110" y="130" width="510" height="24" rx="4"/>
+<text x="120" y="147">Eisscholle ▾</text>
+<text x="20" y="176" class="m">Wer als letztes Walross auf der Scholle bleibt, gewinnt die Runde.</text>
+<text x="20" y="204">Scholle: [Die Klassische ▾]    ☑ Zufallsevents    ☑ Power-ups</text>
+<rect class="off" x="20" y="218" width="600" height="40" rx="4"/>
+<text x="32" y="243" class="m">Battle Cry (Mikrofon-Bereich, unverändert)</text>
+<rect class="btn" x="20" y="276" width="190" height="34" rx="5"/>
+<text x="38" y="298">Lobby verlassen</text>
+<rect class="btn" x="222" y="276" width="190" height="34" rx="5"/>
+<text x="232" y="298">Mein Walross gestalten …</text>
+<rect class="off" x="424" y="276" width="196" height="34" rx="5"/>
+<text x="430" y="298" class="m">Warte auf Mitspieler (min. 2) ...</text>
+</svg>
+<figcaption>So sieht die Lobby heute aus (Texte aus <code>ui/main_menu.gd</code> und <code>main_menu.tscn</code>). Allein kann der Host nicht starten.</figcaption>
+</figure>
+
+<h3>Die Lobby – nachher (Host) <span class="draft">Entwurf</span></h3>
+<figure>
+<svg viewBox="0 0 640 470" role="img" aria-label="Entwurf: Lobby mit Bot-Bereich aus Sicht des Hosts">
+<rect class="box" x="1" y="1" width="638" height="468" rx="10"/>
+<text x="20" y="28" class="s">Du bist der Host. Andere finden dein Spiel automatisch oder per IP: 192.168.178.20</text>
+<text x="20" y="56">Spieler (4/12):</text>
+<rect class="off" x="20" y="64" width="600" height="56" rx="4"/>
+<text x="32" y="86" fill="#e6194b">Horst  (Host)  (du)</text>
+<text x="330" y="86" fill="#3cb44b">Bot Bernd  (Bot · Mittel)</text>
+<text x="32" y="110" fill="#d4b800">Bot Berta  (Bot · Schwer)</text>
+<text x="330" y="110" fill="#4363d8">Bot Bruno  (Bot · Leicht, füllt auf)</text>
+<rect class="new" x="14" y="130" width="612" height="168" rx="8"/>
+<text x="26" y="152" class="b">Bots</text>
+<rect class="btn" x="70" y="138" width="150" height="24" rx="4"/>
+<text x="80" y="155">+ Bot hinzufügen</text>
+<text x="26" y="186">Freie Plätze auffüllen bis:</text>
+<rect class="btn" x="190" y="170" width="110" height="24" rx="4"/>
+<text x="198" y="187">4 Spieler ▾</text>
+<text x="312" y="186">Schwierigkeit:</text>
+<rect class="btn" x="408" y="170" width="90" height="24" rx="4"/>
+<text x="416" y="187">Leicht ▾</text>
+<line x1="26" y1="204" x2="614" y2="204" stroke="var(--line)"/>
+<text x="26" y="226" fill="#3cb44b">Bot Bernd</text>
+<rect class="btn" x="190" y="210" width="90" height="24" rx="4"/>
+<text x="198" y="227">Mittel ▾</text>
+<rect class="btn" x="290" y="210" width="90" height="24" rx="4"/>
+<text x="300" y="227">Entfernen</text>
+<text x="26" y="256" fill="#d4b800">Bot Berta</text>
+<rect class="btn" x="190" y="240" width="90" height="24" rx="4"/>
+<text x="198" y="257">Schwer ▾</text>
+<rect class="btn" x="290" y="240" width="90" height="24" rx="4"/>
+<text x="300" y="257">Entfernen</text>
+<text x="26" y="286" fill="#4363d8">Bot Bruno</text>
+<text x="190" y="286" class="m">Leicht · füllt auf – geht, sobald jemand beitritt</text>
+<text x="20" y="326">Spielmodus:</text>
+<rect class="btn" x="110" y="310" width="510" height="24" rx="4"/>
+<text x="120" y="327">Eisscholle ▾</text>
+<text x="20" y="356" class="m">… Beschreibung, Optionen und Mikrofon-Bereich wie bisher …</text>
+<rect class="btn" x="20" y="416" width="190" height="34" rx="5"/>
+<text x="38" y="438">Lobby verlassen</text>
+<rect class="btn" x="222" y="416" width="190" height="34" rx="5"/>
+<text x="232" y="438">Mein Walross gestalten …</text>
+<rect class="hot" x="424" y="416" width="196" height="34" rx="5"/>
+<text x="470" y="438" class="b">Match starten!</text>
+</svg>
+<figcaption>Entwurf. Der grün gestrichelte Kasten „Bots“ ist neu und nur für den Host sichtbar. Er steht direkt unter der Spielerliste, weil es um die Frage geht, wer mitspielt. Die Schwierigkeits-Auswahlen kommen mit Paket 2. In Paket 1 steht dort noch nichts, und alle Bots spielen „Mittel“.</figcaption>
+</figure>
+
+<h3>Die Lobby – nachher (Mitspieler) <span class="draft">Entwurf</span></h3>
+<figure>
+<svg viewBox="0 0 640 120" role="img" aria-label="Entwurf: Spielerliste aus Sicht eines Mitspielers">
+<rect class="box" x="1" y="1" width="638" height="118" rx="10"/>
+<text x="20" y="28" class="s">Lobby von Horst. Warte, bis der Host das Match startet.</text>
+<text x="20" y="54">Spieler (4/12):</text>
+<rect class="off" x="20" y="62" width="600" height="50" rx="4"/>
+<text x="32" y="82" fill="#e6194b">Horst  (Host)</text>
+<text x="330" y="82" fill="#3cb44b">Erna  (du)</text>
+<text x="32" y="104" fill="#f58231">Bot Bernd  (Bot · Mittel)</text>
+<text x="330" y="104" fill="#4363d8">Bot Berta  (Bot · Schwer)</text>
+</svg>
+<figcaption>Entwurf. Mitspieler sehen nur die Spielerliste mit dem Zusatz „(Bot · Stufe)“. Den Bereich „Bots“ sehen sie nicht.</figcaption>
+</figure>
+
+<h3>Der Ablauf, Schritt für Schritt</h3>
+<ol>
+<li><strong>Horst hostet allein.</strong> In der Lobby steht unter der Spielerliste der Bereich <em>Bots</em>. „Freie Plätze auffüllen bis“ steht beim ersten Mal auf <em>Aus</em>.</li>
+<li><strong>Bots fest dazuholen:</strong> Mit <em>„+ Bot hinzufügen“</em> erscheint „Bot Bernd“ in der Liste, in der nächsten freien Farbe. Jeder weitere Klick holt den nächsten Bot (Bernd, Berta, Bruno, Bärbel, Benno, Bianca, Boris, Brigitte, Balduin, Bettina, Bodo). Mit <em>„Entfernen“</em> verschwindet ein Bot wieder.</li>
+<li><strong>Freie Plätze auffüllen:</strong> Horst stellt <em>„Freie Plätze auffüllen bis: 6 Spieler“</em> ein. Sofort kommen so viele Bots dazu, dass 6 Walrosse in der Liste stehen. Sie tragen den Zusatz <em>„füllt auf“</em>.</li>
+<li><strong>Erna tritt bei:</strong> Ein auffüllender Bot macht ihr Platz, und zwar der zuletzt gekommene. Es bleiben 6 Walrosse. Feste Bots bleiben immer.</li>
+<li><strong>Schwierigkeit</strong> <span class="pk">Paket 2</span>: Neben jedem festen Bot steht eine Auswahl <em>Leicht / Mittel / Schwer</em>, neben „auffüllen bis“ eine für alle auffüllenden Bots. Neue Bots starten mit „Mittel“.</li>
+<li><strong>Match starten!</strong> Ab 2 Walrossen geht das, Bots mitgezählt. Horst kann also auch ganz allein gegen Bots spielen. Im Match sind Bots normale Walrosse mit Namen, Farbe und Standard-Stimme. Sie können Runden gewinnen, Punkte holen und stehen in Punktetafel und Statistik.</li>
+<li><strong>Zurück in der Lobby</strong> sind alle Bots noch da. Ist Erna während des Matchs gegangen, füllt ein Bot ihren Platz wieder auf.</li>
+</ol>
+
+<h3>Texte</h3>
+<div class="scroll"><table>
+<tr><th>Wo</th><th>Text</th></tr>
+<tr><td>Bereich (Überschrift)</td><td>Bots</td></tr>
+<tr><td>Knopf</td><td>+ Bot hinzufügen</td></tr>
+<tr><td>Knopf, Lobby voll (gesperrt, Tooltip)</td><td>Die Lobby ist voll (12 Spieler).</td></tr>
+<tr><td>Auswahl</td><td>Freie Plätze auffüllen bis: <em>Aus</em>, <em>2 Spieler</em> … <em>12 Spieler</em></td></tr>
+<tr><td>Auswahl <span class="pk">Paket 2</span></td><td>Schwierigkeit: <em>Leicht</em> / <em>Mittel</em> / <em>Schwer</em></td></tr>
+<tr><td>Zeile eines festen Bots</td><td>Bot Bernd · [Stufe ▾] · <em>Entfernen</em> (Tooltip „Bot entfernen“)</td></tr>
+<tr><td>Zeile eines auffüllenden Bots</td><td>Bot Bruno · <em>füllt auf – geht, sobald jemand beitritt</em> (ab Paket 2 mit der Stufe davor: „Leicht · füllt auf – …“)</td></tr>
+<tr><td>Spielerliste</td><td>„Bot Bernd  (Bot)“, ab Paket 2 „Bot Bernd  (Bot · Mittel)“, auffüllend „Bot Bruno  (Bot · Leicht, füllt auf)“</td></tr>
+<tr><td>Start-Knopf, zu wenige</td><td>Warte auf Mitspieler oder Bots (min. 2) ... <span class="mut">(bisher: „Warte auf Mitspieler (min. 2) ...“)</span></td></tr>
+</table></div>
+
+<h3>Randfälle</h3>
+<ul>
+<li><strong>Lobby voll:</strong> Bei 12 Walrossen ist „+ Bot hinzufügen“ gesperrt. Wer dann beitreten will, bekommt wie heute „Das Spiel ist voll (12 Spieler).“. Das gilt aber nur, wenn keine auffüllenden Bots dabei sind, denn die machen Platz.</li>
+<li><strong>LAN-Liste:</strong> Dort zählen nur Menschen und feste Bots, z. B. „Horst – Eisscholle – 2/12 Spieler“. Auffüllende Bots blockieren nie.</li>
+<li><strong>Ziel kleiner als die Lobby:</strong> Steht „auffüllen bis 4“ und es sind schon 5 da, gibt es keine auffüllenden Bots. Feste Bots werden nie automatisch entfernt.</li>
+<li><strong>Farben:</strong> Bots nehmen Menschen nie die Wunschfarbe weg. Will ein Mensch eine Farbe, die ein Bot hat, bekommt er sie, und der Bot nimmt die nächste freie.</li>
+<li><strong>Im Match</strong> lässt sich an den Bots nichts ändern, sie verlassen das Match auch nie. Verlässt ein Mensch das Match, laufen die Bots weiter. Wie heute endet das Match mit „Zu wenige Walrosse übrig!“, wenn weniger als 2 Walrosse übrig sind.</li>
+<li><strong>Host verlässt die Lobby:</strong> Die Bots verschwinden mit der Sitzung. Beim nächsten Hosten merkt sich das Spiel „auffüllen bis“ und dessen Schwierigkeit (<code>einstellungen.cfg</code>, Abschnitt <code>[bots]</code>). Feste Bots merkt es sich nicht.</li>
+<li><strong>Extras:</strong> Bots haben keinen Skin, kein Foto und keine eigenen Schreie. Sie sehen aus wie ein Walross ohne Skin und klingen wie die Standard-Sounds. Der Hinweis „(Extras laden noch bei … Spielern)“ zählt Bots nie mit.</li>
+<li><strong>Herde gegen Eisbär:</strong> Bots werden auch Bär. „Jeder einmal Bär“ zählt die Bots mit.</li>
+<li>Laden und Fehler gibt es hier nicht: Bots kommen ohne Netzwerkverkehr sofort, und der Matchstart wartet nicht auf sie.</li>
+</ul>
+</section>
+
+<section id="ux-fragen">
+<h2>Offene Produkt-Fragen</h2>
+<div class="q">
+<p><strong>F1 · Zählen Bots in der Abend-Wertung und bei der Siegerehrung?</strong></p>
+<p>A) <strong>Nein</strong>: Bots spielen im Match ganz normal mit (Punktetafel, Rundensiege, Matchsieg, Statistik). Die Abend-Wertung zählt aber nur Menschen, und gewinnt ein Bot das Match, bekommt niemand den Matchsieg. Vorteil: Der „Häuptling des Abends“ und die Sonderpreise gehen immer an Menschen.<br>
+B) <strong>Ja</strong>, wie jeder Spieler. Vorteil: nichts zu bauen. Nachteil: „Bot Bernd“ kann Häuptling werden, und wechselnde Stufen landen unter demselben Namen in einer Zeile.<br>
+<strong>Empfehlung: A.</strong></p>
+</div>
+<div class="q">
+<p><strong>F2 · Schwierigkeit je Bot oder eine für alle?</strong></p>
+<p>A) <strong>Je fester Bot eine eigene Stufe</strong>, dazu eine gemeinsame für alle auffüllenden Bots (wie im Entwurf). Vorteil: Man kann mischen, z. B. zwei leichte Bots für Anfänger und einen schweren als „Endgegner“.<br>
+B) <strong>Eine Stufe für alle Bots.</strong> Vorteil: eine Auswahl weniger.<br>
+<strong>Empfehlung: A.</strong> Das kostet nur eine Auswahl je Zeile.</p>
+</div>
+<div class="q">
+<p><strong>F3 · Machen auffüllende Bots Platz für Menschen?</strong></p>
+<p>A) <strong>Ja</strong>, so wie im Ablauf beschrieben. Vorteil: Die Lobby kann früh voll aussehen, und trotzdem kann jeder beitreten.<br>
+B) <strong>Nein</strong>, aufgefüllt wird erst beim Druck auf „Match starten!“. Vorteil: einfacher. Nachteil: Man sieht vorher nicht, wer mitspielt.<br>
+<strong>Empfehlung: A.</strong></p>
+</div>
+</section>
+
+<section class="part" id="teil-2">
+<p><strong>Teil 2 – So wird es gebaut</strong></p>
+</section>
+
+<section id="ansatz">
+<h2>Ansatz</h2>
+<p><strong>Ein Bot ist ein Eintrag in der Spielerliste des Hosts</strong>, nur ohne eigenen PC. Er bekommt eine <strong>negative ID</strong> (−1, −2, …). ENet vergibt nur positive Peer-IDs, also kann es nie eine Kollision geben. Sein Eintrag in <code>Network.players</code> bekommt zusätzlich <code>"bot": "mittel"</code> und <code>"fill": true/false</code>. Er wird wie jeder Spieler mit <code>_sync_players</code> an alle verteilt.</p>
+<p>Weil Modi und Match ihre Walrosse schon heute aus <code>Network.players</code> bauen, bekommt jeder Bot automatisch ein Walross, Startplatz, Punkte und Statistik, und zwar in allen vier Modi, ohne dass ein Modus geändert werden muss. Die Herde (<code>WalrusHerd</code>) erkennt Bot-IDs beim Erzeugen und steuert sie mit der vorhandenen Bot-Logik (<code>add_bot</code>, <code>bot_driver</code>, <code>bot_extra</code>). Die Schwierigkeit ist ein kleines Profil (<code>BotSkill</code>). Die Herde und die Bot-Funktionen der Modi lesen daraus ihre Zahlen. „Mittel“ entspricht genau dem heutigen Verhalten.</p>
+<figure>
+<svg viewBox="0 0 640 370" role="img" aria-label="Datenfluss: Lobby, Network, Match, Herde, Bot-Eingaben">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hd" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="hot" x="20" y="20" width="200" height="70" rx="8"/>
+<text x="34" y="44" class="b">Lobby (Host)</text>
+<text x="34" y="64" class="m">ui/main_menu.gd</text>
+<text x="34" y="80" class="m">Bereich „Bots“</text>
+<rect class="hot" x="300" y="20" width="320" height="90" rx="8"/>
+<text x="314" y="44" class="b">Network (Host)</text>
+<text x="314" y="64" class="m">players[−1] = {name, color, bot, fill}</text>
+<text x="314" y="80" class="m">add_bot · remove_bot · set_bot_fill</text>
+<text x="314" y="96" class="m">_refill_bots() bei jedem Kommen/Gehen</text>
+<line class="ln" x1="220" y1="55" x2="296" y2="55" marker-end="url(#ar)"/>
+<text x="228" y="48" class="m">Klicks</text>
+<rect class="box" x="300" y="140" width="320" height="50" rx="8"/>
+<text x="314" y="162" class="b">alle PCs</text>
+<text x="314" y="180" class="m">_sync_players → Spielerliste zeigt „(Bot · Stufe)“</text>
+<line class="ln" x1="460" y1="110" x2="460" y2="136" marker-end="url(#ar)"/>
+<rect class="box" x="20" y="140" width="250" height="80" rx="8"/>
+<text x="34" y="162" class="b">Match (Host)</text>
+<text x="34" y="182" class="m">match.gd: Bots gelten sofort als</text>
+<text x="34" y="198" class="m">„geladen“ · Evening ohne Bots (F1)</text>
+<line class="ln" x1="380" y1="110" x2="200" y2="136" marker-end="url(#ar)"/>
+<text x="232" y="122" class="m">Match starten!</text>
+<rect class="box" x="20" y="250" width="250" height="90" rx="8"/>
+<text x="34" y="272" class="b">Modus (unverändert)</text>
+<text x="34" y="292" class="m">spawn_walruses(alle IDs)</text>
+<text x="34" y="308" class="m">bot_driver / bot_extra lesen</text>
+<text x="34" y="324" class="m">herd.bot_skill(id) (Paket 2)</text>
+<line class="ln" x1="145" y1="220" x2="145" y2="246" marker-end="url(#ar)"/>
+<rect class="new" x="320" y="230" width="300" height="120" rx="8"/>
+<text x="334" y="252" class="b">WalrusHerd (Host)</text>
+<text x="334" y="272" class="m">_spawn: Bot-ID → add_bot(id, Stufe)</text>
+<text x="334" y="288" class="m">jeden Physik-Frame: _bot_input(id)</text>
+<text x="334" y="304" class="m">+ BotSkill-Profil (Paket 2)</text>
+<text x="334" y="320" class="m">→ InputSync.set_input(id, …)</text>
+<text x="334" y="336" class="m">→ Walross bewegt sich, Snapshot an alle</text>
+<line class="ln" x1="270" y1="295" x2="316" y2="295" marker-end="url(#ar)"/>
+</svg>
+<figcaption>Gerechnet wird wie bisher nur auf dem Host. Clients bekommen Bots wie jedes andere Walross über den Snapshot der Herde.</figcaption>
+</figure>
+</section>
+
+<section id="aenderungen">
+<h2>Änderungen je Bereich</h2>
+<p>Die Änderung kommt in <strong>zwei Pull Requests</strong>. Jedes Paket hat unten einen eigenen Abschnitt mit allem, was man zum Bauen braucht.</p>
+<div class="scroll"><table>
+<tr><th>Bereich</th><th>Paket 1 · Bots in der Lobby</th><th>Paket 2 · Schwierigkeit</th></tr>
+<tr><td>Netzwerk</td><td><code>core/network.gd</code>: Bot-Einträge, Auffüllen, Platz machen, Farben, Protokoll 0.17</td><td><code>set_bot_level</code>, Stufe beim Auffüllen</td></tr>
+<tr><td>Lobby</td><td><code>ui/main_menu.gd/.tscn</code>: Bereich „Bots“, Listen-Zusatz, Starttext</td><td>Auswahlen Leicht/Mittel/Schwer</td></tr>
+<tr><td>Match</td><td><code>core/match/match.gd</code>: Bots sofort „geladen“</td><td>–</td></tr>
+<tr><td>Herde</td><td><code>walrus_herd.gd</code>: Bot-IDs automatisch steuern</td><td>Profil anwenden: Reaktion, Tempo, Wackeln, Mut</td></tr>
+<tr><td>Modi</td><td><code>rennen.gd</code>: Spur-Versatz für negative IDs</td><td>Arena, Eisbär, Rennen lesen <code>herd.bot_skill()</code></td></tr>
+<tr><td>Rest</td><td><code>extras.gd</code>, <code>lan_discovery.gd</code>, <code>evening.gd</code>, <code>dev_args</code> (<code>--bots</code>), README</td><td>neu <code>core/bot_skill.gd</code>, <code>--bot-level</code>, README</td></tr>
+</table></div>
+</section>
+
+<section id="lobby-bots">
+<h2>Paket 1 · Bots in der Lobby <span class="pk">lobby-bots</span></h2>
+<p>Danach kann der Host feste Bots hinzufügen und entfernen sowie freie Plätze auffüllen lassen. Bots spielen in allen Modi mit dem heutigen Verhalten („Mittel“). Eine Schwierigkeits-Auswahl gibt es in diesem Paket noch nicht.</p>
+
+<h3>Netzwerk – <code>core/network.gd</code></h3>
+<p>Heute steht in der Spielerliste nur Name und Farbe, und die Prüfung „voll“ zählt alle Einträge:</p>
+<pre><code>## Peer-ID → { "name": String, "color": int }
+var players: Dictionary = {}
+…
+	elif players.size() &gt;= MAX_PLAYERS:
+		reason = "Das Spiel ist voll (%d Spieler)." % MAX_PLAYERS</code></pre>
+<p>Neu (Skizze):</p>
+<pre><code>## Peer-ID → { "name": String, "color": int }. Bots (negative IDs, nur vom
+## Host angelegt) haben zusätzlich "bot": Stufe und "fill": bool.
+const PROTOCOL_VERSION := "0.17"
+const BOT_NAMES: Array[String] = ["Bot Bernd", "Bot Berta", "Bot Bruno", "Bot Bärbel",
+	"Bot Benno", "Bot Bianca", "Bot Boris", "Bot Brigitte", "Bot Balduin", "Bot Bettina", "Bot Bodo"]
+const BOT_SECTION := "bots"            # einstellungen.cfg: auffuellen, stufe
+
+## Host: freie Plätze bis zu dieser Zahl mit Bots füllen (0 = aus).
+var bot_fill_target := 0
+var bot_fill_level := "mittel"
+var _next_bot_id := -1
+
+func is_bot(peer_id: int) -&gt; bool:       # alle PCs, auch nach dem Verlassen
+	return players.get(peer_id, _known_players.get(peer_id, {})).has("bot")
+func bot_level(peer_id: int) -&gt; String
+func fill_bot_count() -&gt; int
+
+## Host, nur in der Lobby: fester Bot. false, wenn voll.
+func add_bot(level := "mittel") -&gt; bool
+## Host, nur in der Lobby: festen Bot entfernen (auffüllende nicht).
+func remove_bot(peer_id: int) -&gt; void
+## Host: Auffüll-Ziel (0 oder 2..MAX_PLAYERS) setzen, speichern, anwenden.
+func set_bot_fill(target: int, level: String = bot_fill_level) -&gt; void
+
+## Host: auffüllende Bots an das Ziel anpassen – fehlen welche, kommen neue
+## (nächster freier Name aus BOT_NAMES, nächste freie Farbe), sind es zu viele,
+## gehen die zuletzt gekommenen. Im Match passiert nichts. Verteilt nicht selbst.
+func _refill_bots() -&gt; void</code></pre>
+<ul>
+<li><strong>Wann aufgefüllt wird:</strong> in <code>host_game</code> (Ziel und Stufe aus <code>Settings</code>, Abschnitt <code>[bots]</code>), in <code>_register</code> nach dem Aufnehmen, in <code>_on_peer_disconnected</code> (nur in der Lobby), in <code>return_to_lobby</code> und nach jeder Bot-Aktion. Danach geht jeweils einmal <code>_sync_players.rpc(players)</code> raus.</li>
+<li><strong>Voll-Prüfung in <code>_register</code>:</strong> <code>players.size() - fill_bot_count() &gt;= MAX_PLAYERS</code>. Erst wird der Mensch aufgenommen, dann entfernt <code>_refill_bots()</code> einen auffüllenden Bot. Das geht noch vor dem Verteilen, also sieht niemand 13 Einträge.</li>
+<li><strong>Namen:</strong> Bot-Namen laufen durch <code>unique_name()</code>. Heißt ein Mensch schon „Bot Bernd“, nimmt der Bot den nächsten freien Namen aus der Liste.</li>
+<li><strong>Farben:</strong> Bei <code>_free_color(wish)</code> und <code>color_taken_by_other</code> zählen Bot-Farben für den Wunsch eines Menschen nicht als „belegt“. Hat ein Bot die gewünschte Farbe, bekommt der Mensch sie, und der Bot erhält mit einer neuen Hilfsfunktion <code>_free_color()</code> die nächste freie.</li>
+<li><strong>Prüfungen:</strong> Alle Bot-Funktionen tun nichts, wenn <code>not is_host() or in_game</code>. Ziele außerhalb von <code>{0} ∪ 2..12</code> werden abgelehnt.</li>
+<li><strong>Protokoll</strong> 0.16 → 0.17, denn neue Clients erwarten Bot-Einträge mit negativen IDs. Die Prüfung in <code>tests/test_arena.gd:805</code> wird angepasst.</li>
+</ul>
+
+<h3>Lobby – <code>ui/main_menu.tscn</code> und <code>ui/main_menu.gd</code></h3>
+<ul>
+<li>Neue Knoten direkt unter <code>SpielerListe</code>: <code>%BotBereich</code> (VBoxContainer, nur Host sichtbar) mit der Zeile <code>%BotKnopf</code> („+ Bot hinzufügen“), dem Text „Freie Plätze auffüllen bis:“ und <code>%AuffuellenAuswahl</code> (OptionButton: „Aus“ = 0, „2 Spieler“ … „12 Spieler“). Darunter kommt <code>%BotListe</code> (VBoxContainer). Eine neue Funktion <code>_build_bot_list()</code> baut sie bei jedem <code>_update_lobby()</code> neu, nach dem Muster von <code>_build_mode_options</code>. Die Auswahl ruft <code>Network.set_bot_fill(target)</code> auf, der Knopf <code>Network.add_bot()</code>.</li>
+<li>Die Zeile eines festen Bots: Label mit dem Namen in Spielerfarbe und ein Knopf „Entfernen“ (Tooltip „Bot entfernen“) für <code>Network.remove_bot(id)</code>. Die Zeile eines auffüllenden Bots: Name und „füllt auf – geht, sobald jemand beitritt“.</li>
+<li>Die Spielerliste in <code>_update_lobby()</code> zeigt erst die Menschen (IDs aufsteigend), dann die Bots in der Reihenfolge, in der sie gekommen sind (IDs absteigend). Dazu kommt der Zusatz „  (Bot)“ bzw. „  (Bot, füllt auf)“.</li>
+<li><code>%BotKnopf.disabled</code>, wenn <code>players.size() - fill_bot_count() &gt;= MAX_PLAYERS</code>. Dann gilt der Tooltip „Die Lobby ist voll (12 Spieler).“.</li>
+<li>Der Starttext, wenn es zu wenige sind: „Warte auf Mitspieler oder Bots (min. %d) ...“.</li>
+</ul>
+
+<h3>Match – <code>core/match/match.gd</code></h3>
+<p>Heute wartet der Host bis zu <code>READY_TIMEOUT</code> (10 s), bis jede ID aus <code>Network.players</code> „geladen“ gemeldet hat. Bots melden sich nie:</p>
+<pre><code>		_ready_peers[1] = true
+		_wait_for_players()</code></pre>
+<p>Neu: Bots gelten sofort als geladen.</p>
+<pre><code>		_ready_peers[1] = true
+		for id in ids:
+			if Network.is_bot(id):
+				_ready_peers[id] = true
+		_wait_for_players()</code></pre>
+
+<h3>Herde – <code>core/walrus/walrus_herd.gd</code></h3>
+<p>Heute ruft nur der Übungsplatz <code>add_bot</code> auf (und die Tests). Neu ist, dass der Host in <code>_spawn</code> jede Bot-ID selbst registriert. Kein Modus muss dafür etwas tun:</p>
+<pre><code>		add_child(w)
+		walruses[ids[i]] = w
+		_by_slot.append(w)
+		if authority and Network.is_bot(ids[i]):
+			add_bot(ids[i])</code></pre>
+<p>Die Bots auf dem Übungsplatz (IDs 2–4, offline) und <code>--bot</code> bleiben unverändert.</p>
+
+<h3>Extras – <code>core/extras/extras.gd</code></h3>
+<p>Bots haben keinen PC. <code>_publish_own</code> (Zeile 344), <code>_relay</code> (Zeile 482) und <code>_log_completion</code> (Zeile 617) überspringen deshalb <code>Network.is_bot(id)</code>. Sonst entstünden Warteschlangen an Bot-IDs, ein <code>rpc_id</code> an einen Peer, den es nicht gibt, und ein dauerhaftes „(Extras laden noch bei … Spielern)“.</p>
+
+<h3>Kleinkram</h3>
+<ul>
+<li><code>core/lan_discovery.gd</code>: <code>"players": Network.players.size() - Network.fill_bot_count()</code>.</li>
+<li><code>core/evening.gd</code> (F1 = A): <code>record_match</code> überspringt Bot-IDs. Ist <code>winner_id</code> ein Bot, zählt kein Matchsieg.</li>
+<li><code>modes/rennen/rennen.gd:523</code>: <code>(float(w.peer_id % 5) - 2.0) * 25.0</code> ergibt bei negativen IDs Versätze bis −150 px. Neu: <code>posmod(w.peer_id, 5)</code>.</li>
+<li><code>ui/main_menu.gd</code>, <code>_handle_dev_args</code>: <code>--bots=N</code> (nur mit <code>--host</code>) holt N feste Bots. So laufen Matches mit Bots headless mit einer einzigen Instanz.</li>
+<li>README: Abschnitt 3 (neuer Absatz „Mit Bots spielen“), Abschnitt 7 (<code>--bots</code>, neuer Test, Beispiel „Eisscholle mit 3 Bots“), Abschnitt 13 (Zeile „Ich bin allein – reicht das?“).</li>
+</ul>
+
+<h3>Abnahme Paket 1</h3>
+<p>Der Host kann allein mit Bots jeden der vier Modi starten und zu Ende spielen. Auffüllende Bots machen beitretenden Spielern Platz, feste bleiben. Clients sehen die Bots mit dem Zusatz „(Bot)“. <code>tests/test_bots.gd</code> und alle vorhandenen Tests sind grün.</p>
+</section>
+
+<section id="schwierigkeit">
+<h2>Paket 2 · Schwierigkeitsgrad <span class="pk">schwierigkeit</span></h2>
+<p>Danach stellt der Host je festen Bot und für alle auffüllenden Bots <em>Leicht</em>, <em>Mittel</em> oder <em>Schwer</em> ein. Die Bots spielen dann spürbar unterschiedlich gut.</p>
+
+<h3>Profil – neu <code>core/bot_skill.gd</code></h3>
+<pre><code>class_name BotSkill
+## Schwierigkeit der Bots. „mittel“ = genau das Verhalten vor Issue #62.
+const LEVELS: Array[String] = ["leicht", "mittel", "schwer"]
+const NAMES := {"leicht": "Leicht", "mittel": "Mittel", "schwer": "Schwer"}
+const PROFILES := {
+	"leicht": {"reaktion": 0.35, "tempo": 0.7, "wackeln": 0.7, "mut": 0.5, "zielfehler": 80.0, "vorhalten": false, "vorsicht": 0.85},
+	"mittel": {"reaktion": 0.0,  "tempo": 1.0, "wackeln": 0.4, "mut": 1.0, "zielfehler": 0.0,  "vorhalten": false, "vorsicht": 1.0},
+	"schwer": {"reaktion": 0.0,  "tempo": 1.0, "wackeln": 0.1, "mut": 1.5, "zielfehler": 0.0,  "vorhalten": true,  "vorsicht": 1.2},
+}
+static func is_valid(level: String) -&gt; bool
+static func profile(level: String) -&gt; Dictionary   # unbekannt → "mittel"</code></pre>
+<div class="scroll"><table>
+<tr><th>Wert</th><th>Wirkung</th><th>Wo</th></tr>
+<tr><td>reaktion</td><td>So viele Sekunden hält der Bot seine letzte Eingabe, bevor er neu entscheidet</td><td>Herde, alle Modi</td></tr>
+<tr><td>tempo</td><td>Länge der Lenkrichtung, also wie weit der Bot den Stick durchdrückt</td><td>Herde, alle Modi</td></tr>
+<tr><td>wackeln</td><td>Zufallsanteil der Lenkrichtung in der Jagd-Logik (heute fest 0.4). In Modi mit <code>bot_driver</code> dreht die Herde die Richtung zusätzlich zufällig um bis zu <code>max(wackeln − 0.4, 0)</code> Bogenmaß</td><td>Herde</td></tr>
+<tr><td>mut</td><td>Faktor auf alle Zufallschancen: Sprint, Hieb, Battle Cry, Granate, Falle, Brüll-Super</td><td>Herde, Arena, Eisbär, Rennen</td></tr>
+<tr><td>zielfehler</td><td>Der Zielpunkt streut zufällig um bis zu so viele Pixel</td><td>Arena</td></tr>
+<tr><td>vorhalten</td><td>Zielt dorthin, wo der Gegner in 0,3 s ist (<code>velocity_estimate</code>)</td><td>Arena</td></tr>
+<tr><td>vorsicht</td><td>Eisscholle: sicherer Radius ÷ vorsicht. Eisbär: Fluchtabstand × vorsicht</td><td>Herde, Eisbär</td></tr>
+</table></div>
+<p class="mut">Die Zahlen sind Startwerte zum Ausprobieren. Sie liegen bewusst im Kern und nicht in <code>config/spielmodi.cfg</code>, weil <code>ModeRegistry</code> jeden Abschnitt dort als Spielmodus liest.</p>
+
+<h3>Herde – <code>core/walrus/walrus_herd.gd</code></h3>
+<pre><code>var _bot_levels: Dictionary = {}           # Peer-ID → Stufe
+var _bot_hold: Dictionary = {}             # Peer-ID → {"input", "until"}
+
+func add_bot(peer_id: int, level := "mittel") -&gt; void
+## Profil eines Bots (für Modi): BotSkill.profile(Stufe). --bot und
+## unbekannte IDs → „mittel“.
+func bot_skill(peer_id: int) -&gt; Dictionary
+
+func _bot_input(peer_id: int) -&gt; Dictionary:
+	# reaktion: alte Eingabe halten · danach wie bisher berechnen ·
+	# Zufallsdrehung (wackeln) und dir *= tempo anwenden</code></pre>
+<p>In <code>_bot_move_input</code> werden die Festwerte <code>0.4</code> (Wackeln), <code>0.02</code>/<code>0.03</code> (Sprint/Hieb) und <code>safe_radius</code> durch die Profilwerte ersetzt bzw. damit verrechnet, ebenso <code>0.002</code> in <code>_bot_maybe_cry</code>. In <code>_spawn</code> heißt der Aufruf jetzt <code>add_bot(id, Network.bot_level(id))</code>.</p>
+
+<h3>Modi</h3>
+<ul>
+<li><strong>Arena</strong> (<code>_bot_extra</code>, <code>_bot_roar</code>): <code>BOT_GRENADE_CHANCE</code>, <code>BOT_TRAP_CHANCE</code> und <code>BOT_ROAR_CHANCE</code> werden mit <code>mut</code> multipliziert. <code>aim</code> bekommt <code>zielfehler</code> bzw. das <code>vorhalten</code>.</li>
+<li><strong>Eisbär</strong> (<code>_bot_driver</code>): <code>BOT_FLEE_DISTANCE × vorsicht</code>. Die Sprint-Chancen (<code>0.1</code>) werden mit <code>mut</code> multipliziert.</li>
+<li><strong>Rennen</strong> (<code>_bot_drive</code>): Die Sprint-Chance <code>0.01 × mut</code>. Das Tempo regelt die Herde.</li>
+<li><strong>Eisscholle</strong>: Hier ist nichts eigenes nötig, sie nutzt die Jagd-Logik der Herde.</li>
+</ul>
+
+<h3>Netzwerk und Lobby</h3>
+<ul>
+<li><code>Network.set_bot_level(peer_id, level)</code> gilt nur für den Host, in der Lobby und für feste Bots, und nur mit gültiger Stufe. <code>set_bot_fill(target, level)</code> setzt die Stufe aller auffüllenden Bots und speichert sie unter <code>[bots] stufe</code>.</li>
+<li>Lobby: Jede Zeile eines festen Bots bekommt eine OptionButton mit Leicht/Mittel/Schwer. Neben „auffüllen bis“ kommen der Text „Schwierigkeit:“ und <code>%AuffuellenStufe</code>. Die Spielerliste zeigt „(Bot · Mittel)“ bzw. „(Bot · Leicht, füllt auf)“.</li>
+<li><code>--bot-level=leicht|mittel|schwer</code> gilt für Bots aus <code>--bots=N</code>.</li>
+<li>README: Abschnitt 3 (die drei Stufen in einem Satz je Stufe), Abschnitt 7 (<code>--bot-level</code>), Abschnitt 11 (<code>core/bot_skill.gd</code>).</li>
+</ul>
+
+<h3>Abnahme Paket 2</h3>
+<p>Der Host kann die Stufe je Bot und für die auffüllenden Bots einstellen, und alle sehen sie in der Spielerliste. „Mittel“ verhält sich wie vorher (alle vorhandenen Bot-Tests sind unverändert grün). In einem festen Zufalls-Testlauf gewinnen schwere Bots auf der Eisscholle deutlich öfter als leichte.</p>
+</section>
+
+<section id="tech-fragen">
+<h2>Offene technische Entscheidungen</h2>
+<div class="q">
+<p><strong>T1 · Welche IDs bekommen Bots?</strong></p>
+<p>A) <strong>Negative IDs</strong> (−1, −2, …). Vorteil: ENet vergibt nur positive IDs, eine Kollision ist ausgeschlossen. Wo heute mit <code>0</code> als „niemand“ gearbeitet wird (<code>round_finished(0)</code>, <code>get_match_winner</code>), passt das weiterhin. Nachteil: Stellen mit <code>%</code> brauchen <code>posmod</code>. Die einzige solche Stelle ist <code>rennen.gd:523</code>.<br>
+B) <strong>Ein fester positiver Bereich</strong> (z. B. ab 2 000 000 000). Nachteil: Eine Kollision mit einer zufälligen ENet-ID ist unwahrscheinlich, aber möglich.<br>
+<strong>Empfehlung: A.</strong></p>
+</div>
+<div class="q">
+<p><strong>T2 · Wo steht, wer ein Bot ist?</strong></p>
+<p>A) <strong>Im vorhandenen Eintrag in <code>Network.players</code></strong> (<code>"bot"</code>, <code>"fill"</code>). Vorteil: Er wird schon heute verteilt und landet in <code>_known_players</code>, also bleibt er auch für Punktetafel und Statistik erhalten.<br>
+B) Ein eigenes, separat verteiltes Wörterbuch. Nachteil: ein zweiter Abgleich, der aus dem Takt geraten kann.<br>
+<strong>Empfehlung: A.</strong></p>
+</div>
+</section>
+
+<section id="risiken">
+<h2>Risiken und wie wir sie abfangen</h2>
+<div class="scroll"><table>
+<tr><th>Risiko</th><th>Abfangen</th></tr>
+<tr><td>Code schickt RPCs an Bot-IDs, die es gar nicht gibt</td><td>Extras überspringen Bots (siehe Paket 1). <code>tests/test_bots.gd</code> prüft, dass <code>Extras.pending_peers()</code> mit Bots leer bleibt. Andere <code>rpc_id</code>-Aufrufe zielen nur auf <code>1</code> oder den Absender.</td></tr>
+<tr><td>Matchstart hängt 10 s, weil Bots sich nie als geladen melden</td><td>Bots gelten in <code>match.gd</code> sofort als geladen. Der Test misst, dass Runde 1 nach weniger als 5 s beginnt.</td></tr>
+<tr><td>Negative IDs stören Rechnungen oder Reihenfolgen</td><td><code>posmod</code> im Rennen. Die Slot-Reihenfolge (<code>ids.sort()</code>) bleibt auf allen PCs gleich. Ein Test fährt ein Rennen mit Bots und prüft, dass alle auf der Strecke bleiben.</td></tr>
+<tr><td>Ein Mensch kommt nicht in die Lobby, weil auffüllende Bots sie füllen</td><td>Die Voll-Prüfung zieht auffüllende Bots ab, und die LAN-Liste zählt sie nicht. Getestet wird das mit 12 Einträgen.</td></tr>
+<tr><td>Alte Clients verstehen Bot-Einträge nicht</td><td>Protokoll 0.17. Sie bekommen „Falsche Spielversion“.</td></tr>
+<tr><td>11 Bots belasten den Host</td><td>Die Bot-Logik ist schon heute pro Frame billig (die Tests fahren 12 Walrosse). Leichte Bots rechnen wegen <code>reaktion</code> sogar seltener.</td></tr>
+<tr><td>„Mittel“ ändert sich unbemerkt</td><td>Das Profil „mittel“ enthält genau die alten Festwerte. Die vorhandenen Bot-Tests in Arena, Rennen und Eisbär laufen unverändert.</td></tr>
+</table></div>
+</section>
+
+<section id="tests">
+<h2>Tests und Abnahmekriterien</h2>
+<h3>Was man sehen und tun kann</h3>
+<ol>
+<li>Der Host allein klickt „+ Bot hinzufügen“. „Bot Bernd (Bot)“ erscheint, und „Match starten!“ ist freigegeben.</li>
+<li>„Freie Plätze auffüllen bis: 6 Spieler“ ergibt 6 Einträge. Tritt ein Mensch bei, sind es immer noch 6, ein auffüllender Bot weniger.</li>
+<li>Bei 12 festen Einträgen ist „+ Bot hinzufügen“ gesperrt, und Beitreten scheitert mit „Das Spiel ist voll (12 Spieler).“.</li>
+<li>In jedem der vier Modi spielen Bots bis zum Matchende mit, und die Punktetafel zeigt sie mit Namen.</li>
+<li>Clients sehen Bots in der Liste, aber keinen Bereich „Bots“.</li>
+<li>Die Siegerehrung nennt nur Menschen (F1 = A).</li>
+<li><span class="pk">Paket 2</span> Die Stufe ist je Bot einstellbar und wird überall angezeigt. Schwer spielt sichtbar besser als Leicht.</li>
+</ol>
+<h3>Automatische Tests</h3>
+<ul>
+<li><strong>Neu <code>tests/test_bots.gd</code></strong> (lokaler ENet-Server auf Port 24692, wie in <code>test_menue.gd</code>):
+<ul>
+<li>Paket 1: <code>add_bot</code>/<code>remove_bot</code> (Namen, Farben, negative IDs, voll bei 12), <code>set_bot_fill</code> (Ziel 0/6/12, ungültige Ziele), Platz machen (ein Mensch kommt dazu, d. h. ein Eintrag mit positiver ID und danach <code>_refill_bots()</code>), Wunschfarbe von einem Bot zurück, LAN-Zählung, keine Änderung bei <code>in_game</code>, Extras ohne Bots, Evening ohne Bots, Lobby-Knoten (Bereich nur beim Host, Listen-Zusatz, gesperrter Knopf). Dazu ein Match: <code>match.tscn</code> mit Host und 3 Bots in der Eisscholle (<code>siege_fuer_match: 1</code>, kurze Zeiten). Runde 1 beginnt nach weniger als 5 s, die Bot-Walrosse bewegen sich, und das Match endet von selbst.</li>
+<li>Paket 2: <code>BotSkill</code> (drei Stufen, unbekannt → mittel, „mittel“ = alte Festwerte), <code>set_bot_level</code> (Prüfung, Sync), Reaktionszeit (leichte Eingabe bleibt 0,35 s gleich), Tempo, Arena-Zielfehler und -Vorhalten, Plausibilität: Eisscholle mit festem <code>seed()</code>, 2 schwere gegen 2 leichte Bots, 10 Runden, die schweren gewinnen mindestens 6.</li>
+</ul></li>
+<li><strong>Angepasst:</strong> <code>test_arena.gd</code> (Protokoll 0.17), <code>test_rennen.gd</code> (Bot mit negativer ID bleibt auf der Spur), <code>test_abend.gd</code> (Bot-Zeilen werden übersprungen).</li>
+<li><strong>Alle vorhandenen Tests</strong> bleiben grün (Liste in README, Abschnitt 7).</li>
+<li><strong>Headless von Hand:</strong> <code>--headless --path . -- --host --modus=arena --bots=5 --autostart=6 --mode-set=siege_fuer_match:1 --quit=120</code> spielt ein Match ganz ohne weitere Instanz. Dazu kommt ein Client mit <code>--join</code>, dessen <code>[Arena]</code>-Zeilen mit denen des Hosts übereinstimmen.</li>
+</ul>
+</section>
+
+<section id="reihenfolge">
+<h2>Reihenfolge der Umsetzung</h2>
+<h3>Paket 1 · lobby-bots</h3>
+<ol>
+<li><code>network.gd</code>: Bot-Felder, <code>is_bot</code>/<code>bot_level</code>/<code>fill_bot_count</code>, <code>add_bot</code>/<code>remove_bot</code>/<code>set_bot_fill</code>/<code>_refill_bots</code>, Aufrufstellen, Farben, Voll-Prüfung, <code>[bots]</code> in Settings, Protokoll 0.17.</li>
+<li><code>extras.gd</code>, <code>lan_discovery.gd</code>, <code>evening.gd</code>: Bots überspringen bzw. abziehen.</li>
+<li><code>match.gd</code> (Bots sofort geladen) und <code>walrus_herd.gd</code> (<code>add_bot</code> in <code>_spawn</code>), <code>rennen.gd</code> mit <code>posmod</code>.</li>
+<li>Lobby: Knoten in <code>main_menu.tscn</code>, <code>_update_lobby</code>/<code>_build_bot_list</code>, Starttext, <code>--bots=N</code>.</li>
+<li><code>tests/test_bots.gd</code> (Teil Paket 1), angepasste Tests, README. Alle Tests laufen lassen, dann den headless Probelauf in allen vier Modi.</li>
+</ol>
+<h3>Paket 2 · schwierigkeit</h3>
+<ol>
+<li><code>core/bot_skill.gd</code> mit den drei Profilen.</li>
+<li>Herde: <code>add_bot(id, level)</code>, <code>bot_skill()</code>, Reaktion, Tempo, Wackeln, Mut, Vorsicht. Prüfen, dass „mittel“ unverändert bleibt.</li>
+<li>Arena, Eisbär und Rennen lesen <code>herd.bot_skill()</code>.</li>
+<li><code>Network.set_bot_level</code>, Stufe beim Auffüllen, Lobby-Auswahlen, Listen-Zusatz, <code>--bot-level</code>.</li>
+<li><code>tests/test_bots.gd</code> (Teil Paket 2), README. Alle Tests laufen lassen.</li>
+</ol>
+</section>
+
+</main>
+</body>
+</html>
