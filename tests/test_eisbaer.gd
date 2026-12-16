@@ -1,6 +1,6 @@
 extends SceneTree
-## Automatischer Test des Spielmodus „Herde gegen Eisbär“ (Paket 1: Jagd) und
-## der modusneutralen Kern-Haken (Team-Sieg, Masse, Zeichnung, Bot-Fahrer).
+## Automatischer Test des Spielmodus „Herde gegen Eisbär“ (Jagd, gemeinsames Brüllen)
+## und der modusneutralen Kern-Haken (Team-Sieg, Masse, Zeichnung, Bot-Fahrer).
 ## Start: Godot_console.exe --headless --path . -s res://tests/test_eisbaer.gd
 ## (vorher einmal --headless --import)
 ##
@@ -29,6 +29,12 @@ func _initialize() -> void:
 	_test_same_tick()
 	_test_leaving()
 	_test_status_text()
+	_test_roar_pact()
+	await _test_cry_pushes()
+	_test_roar_in_mode()
+	_test_flight()
+	_test_flight_reset()
+	await _test_flight_moves()
 	await _test_wall_holds()
 	await _test_bots_play_match()
 
@@ -102,6 +108,9 @@ func _walrus(mode: Node, id: int) -> Node:
 
 ## Alle freien Walrosse weit weg vom Bären parken (Fische liegen weit entfernt).
 func _park(mode: Node) -> void:
+	# Die Fische liegen zufällig – sonst sammelt ein geparktes Walross nebenbei
+	for id: int in mode.fish.keys():
+		mode.fish[id] = Vector2(5000 + id * 500, 5000)
 	var angle := 0.0
 	for w: Node in mode.herd.get_alive_walruses():
 		if w.peer_id != mode.bear_id:
@@ -587,8 +596,257 @@ func _test_status_text() -> void:
 	_check(not ("EISBÄR" in text) or me == mode.bear_id, "Nur der Bär liest „EISBÄR“")
 	var as_bear: int = mode.bear_id
 	root.get_node("Network").players = root.get_node("Network").players.duplicate()
-	_check(mode.get_stat_columns() == [["Fänge", "faenge"], ["Fische", "eisfische"]], "Statistik-Spalten")
+	_check(mode.get_stat_columns() == [["Fänge", "faenge"], ["Fische", "eisfische"], ["Bär verjagt", "verjagt"]], "Statistik-Spalten")
 	_check(as_bear > 0, "Es gibt einen Bären")
+	_done(mode)
+
+
+# ---------------------------------------------------------------------------
+# Gemeinsam brüllen
+# ---------------------------------------------------------------------------
+
+func _test_roar_pact() -> void:
+	print("RoarPact")
+	var script: GDScript = load("res://modes/eisbaer/roar_pact.gd")
+	var table := {1: 1, 2: 2, 6: 2, 7: 3, 9: 3, 10: 4, 11: 4}
+	for free: int in table:
+		_check(script.needed(free) == table[free], "%d freie Walrosse: %d Schreie" % [free, table[free]])
+	var pact: RefCounted = script.new()
+	pact.add(1, 2, 10.0)
+	_check(pact.roarers(10.99, 1.0) == [1], "Fenster knapp innen")
+	_check(pact.roarers(11.01, 1.0).is_empty(), "Fenster knapp außen")
+	pact.add(1, 3, 10.5)
+	_check(pact.roarers(10.6, 1.0) == [1], "Doppelter Schreier zählt einmal")
+	pact.add(2, 1, 10.5)
+	_check(pact.roarers(10.6, 1.0) == [1], "Stufe 1 zählt nicht")
+	pact.add(2, 2, 10.5)
+	_check(pact.roarers(10.6, 1.0, script.min_level(1)) == [1], "Letztes Walross: nur ein Urschrei zählt")
+	pact.remove(1)
+	_check(pact.roarers(10.6, 1.0) == [2], "remove: gefangen oder gegangen")
+	pact.clear()
+	_check(pact.roarers(10.6, 1.0).is_empty(), "clear: niemand mehr")
+
+
+func _cry(mode: Node, id: int, level: int = 2) -> void:
+	var w: Node = _walrus(mode, id)
+	w.cry_cd = 0.0
+	mode.herd._on_battle_cry_requested(id, level, 0.0)
+
+
+## Bär frei in der Mitte, alle freien Walrosse in Brüll-Reichweite, aber nicht
+## in Fangweite.
+func _gather(mode: Node) -> Array[int]:
+	_park(mode)
+	_release_bear(mode)
+	var ids := _free_ids(mode)
+	for i in ids.size():
+		_walrus(mode, ids[i]).position = Vector2.from_angle(i * 0.5) * 300.0
+	mode.fish.clear()
+	return ids
+
+
+func _test_cry_pushes() -> void:
+	print("Druckwelle: nur zwischen Walross und Bär")
+	var mode := _make_mode(3)
+	var herd: Node = mode.herd
+	_check(herd.cry_effect.is_valid(), "Der Modus setzt cry_effect")
+	var free := _free_ids(mode)
+	var a: Node = _walrus(mode, free[0])
+	var b: Node = _walrus(mode, free[1])
+	var bear: Node = _walrus(mode, mode.bear_id)
+	a.position = Vector2(100, 0)
+	b.position = Vector2(150, 0)
+	bear.position = Vector2(100, 80)
+	for w: Node in [a, b, bear]:
+		w.last_touched_by = 0
+	mode._on_cry_effect(a, b, 2, 1.0)
+	_check(b.last_touched_by == 0, "Walross → Walross: kein Stoß")
+	mode._on_cry_effect(a, bear, 2, 1.0)
+	_check(bear.last_touched_by == a.peer_id, "Walross → Bär: Stoß")
+	mode._on_cry_effect(bear, b, 2, 1.0)
+	_check(b.last_touched_by == bear.peer_id, "Bär → Walross: Stoß")
+	_done(mode)
+
+	# Die ausgelagerte Druckwelle rechnet wie bisher (Stärke, Reichweite, Gegenschrei)
+	for case in [[2, 90.0, 1.0, 420.0 * 0.75], [2, 90.0, 0.35, 420.0 * 0.75 * 0.35],
+			[3, 135.0, 1.0, 640.0 * 0.75], [1, 200.0, 1.0, 0.0]]:
+		mode = _make_mode(3, {}, false, true)
+		for w: Node in mode.herd.walruses.values():
+			w.set_physics_process(false)
+		mode.set_physics_process(false)
+		mode.herd.set_physics_process(false)
+		free = _free_ids(mode)
+		a = _walrus(mode, free[0])
+		b = _walrus(mode, free[1])
+		a.place_at(Vector2.ZERO, 0.0)
+		b.place_at(Vector2(case[1], 0), 0.0)
+		_walrus(mode, mode.bear_id).place_at(Vector2(0, -400), 0.0)
+		b.linear_damp = 0.0
+		for i in 3:
+			await physics_frame
+		mode.herd.push_by_cry(a, b, case[0], case[2])
+		for i in 2:
+			await physics_frame
+		_check(absf(b.linear_velocity.x - case[3]) < maxf(case[3] * 0.08, 1.0),
+			"push_by_cry Stufe %d, %d px, Faktor %.2f: %d px/s" % [case[0], case[1], case[2], b.linear_velocity.x])
+		_done(mode)
+
+
+func _test_roar_in_mode() -> void:
+	print("Schwelle im Modus")
+	var mode := _make_mode(4)
+	var rec := _record(mode)
+	var texts := []
+	mode.announcement.connect(func(text, _duration): texts.append(text))
+	var ids := _gather(mode)
+	var hunt: int = mode.BearState.HUNT
+	mode.tick(STEP)
+	_check(mode.roar_needed == 2 and mode.roar_ids.is_empty(), "Anzeige: 0 von 2")
+	_check("Zusammen brüllen: 2" in mode.get_status_text(), "Statuszeile: Zusammen brüllen: 2")
+	_cry(mode, ids[0], 1)
+	_cry(mode, ids[1], 1)
+	_check(mode.bear_state == hunt, "Grunzen zählt nicht")
+	_cry(mode, ids[0])
+	_check(mode.bear_state == hunt and mode.roar_ids == [ids[0]], "Einer reicht nicht, Anzeige: 1 von 2")
+	_cry(mode, ids[0])
+	_check(mode.bear_state == hunt, "Zweimal derselbe reicht nicht")
+	_run(mode, 1.1)
+	_check(mode.roar_ids.is_empty(), "Nach 1 s leert sich die Anzeige")
+	_cry(mode, ids[1])
+	_check(mode.bear_state == hunt, "Außerhalb des Fensters reicht es nicht")
+	_run(mode, 1.1)
+	_walrus(mode, ids[0]).position = Vector2(425, 0)
+	_cry(mode, ids[0])
+	_cry(mode, ids[1])
+	_check(mode.bear_state == hunt, "Zu weit weg zählt nicht (425 px)")
+	_walrus(mode, ids[0]).position = Vector2(415, 0)
+	_cry(mode, ids[0])
+	_check(mode.bear_state == mode.BearState.FLEE, "Zwei nah genug: der Bär flieht")
+	_check(is_equal_approx(mode.bear_state_until - mode.elapsed, 4.0), "Flucht dauert 4 s")
+	_check(texts == ["BÄR VERJAGT!"], "Ansage „BÄR VERJAGT!“")
+	_check(_points_of(rec, ids[0]) == 1 and _points_of(rec, ids[1]) == 1 and _points_of(rec, ids[2]) == 0,
+		"Jeder Schreier bekommt 1 Punkt")
+	var stats: Node = root.get_node("Stats")
+	_check(stats.get_value(ids[0], "verjagt") == 1 and stats.get_value(ids[2], "verjagt") == 0, "Statistik: verjagt")
+	_check("Bär flieht!" in mode.get_status_text(), "Statuszeile: Bär flieht!")
+	_done(mode)
+
+	print("Ein Fang senkt die Schwelle")
+	mode = _make_mode(8)
+	ids = _gather(mode)
+	_cry(mode, ids[0])
+	_cry(mode, ids[1])
+	_check(mode.bear_state == hunt and mode.roar_needed == 3, "7 frei: zwei reichen nicht")
+	_walrus(mode, ids[6]).position = Vector2(30, 0)
+	mode.tick(STEP)
+	_check(mode.bear_state == mode.BearState.FLEE, "Nach dem Fang (6 frei) reichen zwei")
+	_done(mode)
+
+	print("Ein gefangener Schreier zählt nicht mehr")
+	mode = _make_mode(5)
+	ids = _gather(mode)
+	_cry(mode, ids[0])
+	_walrus(mode, ids[0]).position = Vector2(30, 0)
+	mode.tick(STEP)
+	_cry(mode, ids[1])
+	_check(mode.bear_state == hunt and mode.roar_ids == [ids[1]], "Nur der freie Schreier zählt")
+	_done(mode)
+
+	print("Letztes Walross")
+	mode = _make_mode(2)
+	ids = _gather(mode)
+	_cry(mode, ids[0], 2)
+	_check(mode.bear_state == hunt, "Brüllen reicht allein nicht")
+	_walrus(mode, ids[0]).megaphone = true
+	_cry(mode, ids[0], 1)
+	_check(mode.bear_state == mode.BearState.FLEE, "Ein Urschrei (hier per Megafon) reicht")
+	_check(is_equal_approx(mode.bear_state_until - mode.elapsed, 2.0), "Flucht allein nur 2 s")
+	_done(mode)
+
+
+func _test_flight() -> void:
+	print("Flucht und Pause")
+	var mode := _make_mode(4)
+	var ids := _gather(mode)
+	var bear: Node = _walrus(mode, mode.bear_id)
+	_cry(mode, ids[0])
+	_cry(mode, ids[1])
+	_check(not bear.controls_enabled, "Der fliehende Bär steuert nicht")
+	_check(is_equal_approx(bear.wind.length(), 380.0), "Er läuft mit 380 px/s")
+	var nearest := INF
+	for id in ids:
+		nearest = minf(nearest, mode._flee_target.distance_to(_walrus(mode, id).position))
+	_check(is_equal_approx(mode._flee_target.length(), mode.field.radius * 0.85) and nearest > mode.field.radius * 0.85,
+		"Fluchtpunkt liegt am Rand, weg von der Herde")
+	_walrus(mode, ids[2]).position = Vector2(30, 0)
+	_run(mode, 3.8)
+	_check(mode.bear_state == mode.BearState.FLEE and _free_ids(mode).has(ids[2]), "Er fängt niemanden (3,8 s)")
+	_walrus(mode, ids[2]).position = Vector2(0, -300)
+	_run(mode, 0.3)
+	_check(mode.bear_state == mode.BearState.IMMUNE, "Nach 4 s ist er unbeeindruckt")
+	_check(bear.controls_enabled and bear.wind == Vector2.ZERO, "… und wieder steuerbar, ohne Wind")
+	_check("Bär unbeeindruckt (6 s)" in mode.get_status_text(), "Statuszeile: " + mode.get_status_text().replace("\n", " | "))
+	_cry(mode, ids[0])
+	_cry(mode, ids[1])
+	_check(mode.bear_state == mode.BearState.IMMUNE and mode.roar_ids.is_empty(), "In der Pause zählen Schreie nicht")
+	_run(mode, 5.6)
+	_check(mode.bear_state == mode.BearState.IMMUNE, "Kurz vor Ablauf noch immun")
+	_run(mode, 0.5)
+	_check(mode.bear_state == mode.BearState.HUNT, "Nach 6 s wieder zu verjagen")
+	_cry(mode, ids[0])
+	_cry(mode, ids[1])
+	_check(mode.bear_state == mode.BearState.FLEE, "… und er flieht erneut")
+	_done(mode)
+
+
+func _test_flight_reset() -> void:
+	print("Rundenende während der Flucht")
+	var mode := _make_mode(4)
+	var ids := _gather(mode)
+	var bear: Node = _walrus(mode, mode.bear_id)
+	_cry(mode, ids[0])
+	_cry(mode, ids[1])
+	mode.collected = mode.goal
+	mode.tick(STEP)
+	_check(mode.finished and bear.wind == Vector2.ZERO, "Rundenende: kein Wind mehr")
+	_check(not bear.controls_enabled, "Rundenende: Steuerung bleibt aus")
+	bear.wind = Vector2(380, 0)
+	mode.end_round()
+	_check(bear.wind == Vector2.ZERO and mode.bear_state == mode.BearState.HUNT, "end_round: Wind und Zustand zurück")
+	mode.prepare_round(2)
+	var next: Node = _walrus(mode, mode.bear_id)
+	_check(next.wind == Vector2.ZERO and mode.roar_ids.is_empty(), "Neue Runde: kein Wind, keine alten Schreie")
+	for w: Node in mode.herd.walruses.values():
+		w.set_physics_process(false)
+	mode.begin_round()
+	_release_bear(mode)
+	_check(next.controls_enabled, "Neue Runde: der Bär ist wieder steuerbar")
+	_done(mode)
+
+
+func _test_flight_moves() -> void:
+	print("Flucht mit Physik")
+	var mode := _make_mode(3, {}, false, true)
+	mode.set_physics_process(false)
+	mode.begin_round()
+	for i in 3:
+		await physics_frame
+	var bear: Node = _walrus(mode, mode.bear_id)
+	var free := _free_ids(mode)
+	_walrus(mode, free[0]).place_at(Vector2(230, 40), 0.0)
+	_walrus(mode, free[1]).place_at(Vector2(230, -40), 0.0)
+	for i in 3:
+		await physics_frame
+	_cry(mode, free[0])
+	_cry(mode, free[1])
+	_check(mode.bear_state == mode.BearState.FLEE, "Flucht läuft")
+	var target: Vector2 = mode._flee_target
+	var before: float = bear.position.distance_to(target)
+	for i in 90:
+		mode._update_bear_state(bear)
+		await physics_frame
+	_check(bear.position.distance_to(target) < before - 100.0,
+		"Der Bär läuft von selbst zum Fluchtpunkt (%d → %d px)" % [before, bear.position.distance_to(target)])
 	_done(mode)
 
 

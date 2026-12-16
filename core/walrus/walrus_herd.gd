@@ -238,25 +238,28 @@ func _resolve_cries() -> void:
 		screamers[cry["walrus"]] = true
 	for cry in _pending_cries:
 		var source: Walrus = cry["walrus"]
-		var radius: float = cry_radius[cry["level"] - 1]
-		var push: float = CRY_PUSH[cry["level"] - 1]
 		for target in get_alive_walruses():
 			if target == source:
 				continue
+			var counter := CRY_COUNTER_FACTOR if screamers.has(target) else 1.0
 			if cry_effect.is_valid():
-				cry_effect.call(source, target, cry["level"],
-					CRY_COUNTER_FACTOR if screamers.has(target) else 1.0)
-				continue
-			var offset := target.position - source.position
-			var dist := offset.length()
-			if dist > radius + 26.0:
-				continue
-			var strength := push * (1.0 - 0.5 * clampf(dist / radius, 0.0, 1.0))
-			if screamers.has(target):
-				strength *= CRY_COUNTER_FACTOR
-			var dir := offset.normalized() if dist > 0.1 else Vector2.RIGHT
-			target.receive_push(dir * strength, source.peer_id)
+				cry_effect.call(source, target, cry["level"], counter)
+			else:
+				push_by_cry(source, target, cry["level"], counter)
 	_pending_cries.clear()
+
+
+## Host: die normale Druckwelle eines Schreis von source auf target. Ein Modus
+## mit cry_effect kann sie für ausgewählte Paare selbst auslösen.
+func push_by_cry(source: Walrus, target: Walrus, level: int, counter: float) -> void:
+	var radius: float = cry_radius[level - 1]
+	var offset := target.position - source.position
+	var dist := offset.length()
+	if dist > radius + 26.0:
+		return
+	var strength: float = CRY_PUSH[level - 1] * (1.0 - 0.5 * clampf(dist / radius, 0.0, 1.0)) * counter
+	var dir := offset.normalized() if dist > 0.1 else Vector2.RIGHT
+	target.receive_push(dir * strength, source.peer_id)
 
 
 @rpc("authority", "reliable", "call_local")

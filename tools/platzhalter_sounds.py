@@ -127,3 +127,5 @@ save("bremse", mix(noise(0.35, 0.002, 0.3, 0.3),
 # Herde gegen Eisbär
 save("mampf", sum((tone(lambda t, f=f: f * (1 - 0.5 * t), 0.1, saw, 0.003, 0.05) + [0.0] * 800
                    for f in (180, 150, 120)), []))  # „Mampf-mampf-mampf!“ beim Fangen
+save("baer_flucht", sum((tone(lambda t, f=f: f + t * 500, 0.14, saw, 0.005, 0.07, vibrato=0.06)
+                         for f in (320, 430, 560)), []))  # „Huiiii!“: der Bär nimmt Reißaus

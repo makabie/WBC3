@@ -18,6 +18,7 @@ extends Node
 ##   zieleinlaeufe      – Rennen im Ziel beendet (Rennen)
 ##   faenge             – Walrosse gefangen (Herde gegen Eisbär)
 ##   eisfische          – Fische eingesammelt (Herde gegen Eisbär)
+##   verjagt            – beim Verjagen des Bären mitgebrüllt (Herde gegen Eisbär)
 
 signal changed
 
@@ -35,6 +36,7 @@ const DEFAULTS := {
 	"zieleinlaeufe": 0,
 	"faenge": 0,
 	"eisfische": 0,
+	"verjagt": 0,
 }
 
 ## Peer-ID → { Wertname: Zahl }

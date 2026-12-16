@@ -14,7 +14,9 @@ extends GameMode
 ## Rundensieg. Der Bär gewinnt, wenn alle gefangen sind oder die Zeit abläuft.
 ## Fische und Fangen bekommen Punkte; gewonnen wird über Rundensiege.
 ##
-## Der Battle Cry wirkt hier (noch) als normale Druckwelle.
+## Brüllen genug Walrosse in der Nähe des Bären binnen bruell_fenster (RoarPact),
+## flieht er flucht_dauer Sekunden, fängt niemanden und ist danach baer_immun
+## Sekunden unbeeindruckt. Die Druckwelle wirkt nur zwischen Walross und Bär.
 ## Wie immer rechnet nur der Host; Clients zeigen an (Rollen, Fische und
 ## Fänge zuverlässig als Ereignis, die Uhr 10× pro Sekunde).
 ## Alle Zahlen stehen in config/spielmodi.cfg im Abschnitt [eisbaer].
@@ -25,6 +27,12 @@ const STATE_SEND_INTERVAL := 0.1
 const CAMERA_MARGIN := 50.0
 ## Bot-Walrosse weichen dem Bären unter dieser Entfernung aus (Pixel)
 const BOT_FLEE_DISTANCE := 220.0
+## Fluchtpunkt: so viele Kandidaten auf diesem Anteil des Feldradius
+const FLEE_CANDIDATES := 24
+const FLEE_RADIUS_FACTOR := 0.85
+
+## Zustand des Bären: jagt, flieht, lässt sich nicht verjagen
+enum BearState { HUNT, FLEE, IMMUNE }
 
 ## Sekunden seit Rundenbeginn (auf allen PCs)
 var elapsed := 0.0
@@ -42,7 +50,16 @@ var fish: Dictionary = {}
 var round_number := 0
 ## Die Runde ist entschieden (Uhr steht)
 var finished := false
+## Zustand des Bären und bis wann (elapsed) er gilt (auf allen PCs)
+var bear_state: BearState = BearState.HUNT
+var bear_state_until := 0.0
+## Brüll-Anzeige (auf allen PCs): gültige Schreier und nötige Schreie
+var roar_ids: Array[int] = []
+var roar_needed := 0
 
+var _pact := RoarPact.new()
+## Host: Ziel der laufenden Flucht
+var _flee_target := Vector2.ZERO
 var _running := false
 var _roles_pending := false
 var _bear_released := false
@@ -68,6 +85,9 @@ func setup_mode() -> void:
 	herd = $Herde
 	herd.splash_on_death = false # kein Wasser auf dem Eisfeld
 	herd.bot_driver = _bot_driver
+	herd.cry_effect = _on_cry_effect
+	if multiplayer.is_server():
+		herd.battle_cry_performed.connect(_on_battle_cry)
 	field.build(player_ids.size(), float(get_setting("radius_basis", 340.0)),
 		float(get_setting("radius_pro_spieler", 30.0)))
 	get_viewport().size_changed.connect(_fit_camera)
@@ -92,6 +112,8 @@ func prepare_round(new_round_number: int) -> void:
 	_bear_released = false
 	_last_one_called = false
 	_respawn.clear()
+	_pact.clear()
+	_calm_bear()
 	_rng.randomize()
 	var ids := _connected_ids()
 	var bear := _next_bear(ids)
@@ -120,6 +142,7 @@ func prepare_round(new_round_number: int) -> void:
 	_set_roles.rpc(bear, count * int(get_setting("fische_pro_walross", 5)))
 	for i in _fish_on_field(count):
 		_place_fish()
+	_send_roar_progress()
 
 
 func begin_round() -> void:
@@ -134,6 +157,8 @@ func begin_round() -> void:
 
 func end_round() -> void:
 	_running = false
+	_pact.clear()
+	_calm_bear()
 	_reset_round.rpc(0)
 
 
@@ -151,8 +176,9 @@ func on_player_left(peer_id: int) -> void:
 		w.knock_out()
 		goal = maxi(goal - int(get_setting("fische_pro_walross", 5)), 0)
 		_set_goal.rpc(goal)
-	if _running:
-		_check_end()
+	_pact.remove(peer_id)
+	if _running and not _check_end():
+		_check_roar()
 
 
 func get_status_text() -> String:
@@ -162,11 +188,20 @@ func get_status_text() -> String:
 		_free_count_local(), total, t / 60, t % 60]
 	if Network.my_id() == bear_id and bear_id != 0:
 		text = "Du bist der EISBÄR – fang alle!\n" + text
+	if bear_id != 0 and not finished:
+		match bear_state:
+			BearState.FLEE:
+				text += "\nBär flieht!"
+			BearState.IMMUNE:
+				text += "\nBär unbeeindruckt (%d s)" % ceili(maxf(bear_state_until - elapsed, 0.0))
+			_:
+				if roar_needed > 0:
+					text += "\nZusammen brüllen: %d" % roar_needed
 	return text
 
 
 func get_stat_columns() -> Array:
-	return [["Fänge", "faenge"], ["Fische", "eisfische"]]
+	return [["Fänge", "faenge"], ["Fische", "eisfische"], ["Bär verjagt", "verjagt"]]
 
 
 ## Host: Das Match endet bei „alle“, sobald jeder verbundene Spieler einmal
@@ -254,10 +289,12 @@ func tick(delta: float) -> void:
 	var bear := herd.get_walrus(bear_id)
 	if bear and bear.alive and not _bear_released and elapsed >= float(get_setting("baer_start", 3.0)):
 		_bear_released = true
-		bear.controls_enabled = true
+		bear.controls_enabled = bear_state != BearState.FLEE
+	_update_bear_state(bear)
 	_update_catching(bear)
 	_update_fish(delta)
-	_check_end()
+	if not _check_end():
+		_send_roar_progress() # Schreie verfallen nach bruell_fenster
 	_send_state(delta)
 
 
@@ -267,9 +304,14 @@ func _update_catching(bear: Walrus) -> void:
 	if bear == null or not bear.alive or not bear.controls_enabled or bear.slip_time > 0.0:
 		return
 	var reach := float(get_setting("fang_abstand", 60.0))
+	var caught := false
 	for w in _free_walruses():
 		if w.position.distance_to(bear.position) <= reach:
 			_catch(bear, w)
+			caught = true
+	# Weniger freie Walrosse senken die Schwelle
+	if caught:
+		_check_roar()
 	if not _last_one_called and total > 1 and _free_walruses().size() == 1:
 		_last_one_called = true
 		callout.emit("letztes_walross")
@@ -277,9 +319,143 @@ func _update_catching(bear: Walrus) -> void:
 
 func _catch(bear: Walrus, victim: Walrus) -> void:
 	victim.knock_out()
+	_pact.remove(victim.peer_id)
 	Stats.add(bear.peer_id, "faenge")
 	points_awarded.emit(bear.peer_id, int(get_setting("punkte_fang", 2)), "Fang")
 	_caught.rpc(victim.peer_id)
+
+
+# ---------------------------------------------------------------------------
+# Gemeinsam brüllen und Flucht (Host)
+# ---------------------------------------------------------------------------
+
+## Haken herd.cry_effect: Walrosse stoßen sich nicht gegenseitig weg – nur
+## zwischen Walross und Bär wirkt die normale Druckwelle.
+func _on_cry_effect(source: Walrus, target: Walrus, level: int, counter: float) -> void:
+	if source.peer_id == bear_id or target.peer_id == bear_id:
+		herd.push_by_cry(source, target, level, counter)
+
+
+## Ein Schrei (sofort beim Auslösen, die Stufe enthält schon das Megafon).
+## Gesammelt wird nur, solange der Bär jagt, und nur in seiner Nähe.
+func _on_battle_cry(peer_id: int, level: int, _loudness: float) -> void:
+	if not _running or finished or bear_state != BearState.HUNT or peer_id == bear_id:
+		return
+	var w := herd.get_walrus(peer_id)
+	var bear := herd.get_walrus(bear_id)
+	if w == null or not w.alive or bear == null or not bear.alive:
+		return
+	if w.position.distance_to(bear.position) > float(get_setting("bruell_reichweite", 420.0)):
+		return
+	_pact.add(peer_id, level, elapsed)
+	_check_roar()
+
+
+## Die Schreier, die gerade für die Schwelle zählen.
+func _valid_roarers(free_count: int) -> Array[int]:
+	return _pact.roarers(elapsed, float(get_setting("bruell_fenster", 1.0)),
+		RoarPact.min_level(free_count))
+
+
+## Schwelle prüfen (nach jedem Schrei, Fang und Weggang) und ggf. verjagen.
+func _check_roar() -> void:
+	if not _running or finished or bear_state != BearState.HUNT:
+		return
+	var bear := herd.get_walrus(bear_id)
+	var free_count := _free_walruses().size()
+	if bear == null or not bear.alive or free_count == 0:
+		return
+	var ids := _valid_roarers(free_count)
+	if ids.size() >= RoarPact.needed(free_count):
+		_start_flight(bear, ids, free_count)
+	_send_roar_progress()
+
+
+func _start_flight(bear: Walrus, ids: Array[int], free_count: int) -> void:
+	_pact.clear()
+	_flee_target = _pick_flee_target()
+	var duration := float(get_setting("flucht_dauer_allein", 2.0) if free_count == 1
+		else get_setting("flucht_dauer", 4.0))
+	_bear_state.rpc(BearState.FLEE, elapsed + duration)
+	_drive_flight(bear)
+	for id in ids:
+		Stats.add(id, "verjagt")
+		points_awarded.emit(id, int(get_setting("punkte_verjagt", 1)), "Bär verjagt")
+	announcement.emit("BÄR VERJAGT!", 2.0)
+
+
+## Von den Kandidaten am Rand gewinnt der, der am weitesten vom nächsten
+## freien Walross entfernt ist.
+func _pick_flee_target() -> Vector2:
+	var free := _free_walruses()
+	var best := Vector2.ZERO
+	var best_distance := -1.0
+	for i in FLEE_CANDIDATES:
+		var point := Vector2.from_angle(i * TAU / FLEE_CANDIDATES) * field.radius * FLEE_RADIUS_FACTOR
+		var nearest := INF
+		for w in free:
+			nearest = minf(nearest, point.distance_to(w.position))
+		if nearest > best_distance:
+			best_distance = nearest
+			best = point
+	return best
+
+
+## Richtung zum Fluchtpunkt (am Ziel wird sie kürzer), vor Blöcken seitlich.
+func _flee_dir(bear: Walrus) -> Vector2:
+	var to := _flee_target - bear.position
+	if to.length() < 1.0:
+		return Vector2.ZERO
+	var dir := to.normalized()
+	var ahead := bear.position + dir * 90.0
+	var block := field.block_near(ahead, WalrusPainter.BODY_RADIUS)
+	if block >= 0:
+		var side := dir.orthogonal()
+		if side.dot(bear.position - field.blocks[block]) < 0.0:
+			side = -side
+		dir = (dir + side * 1.2).normalized()
+	return dir * minf(to.length() / 80.0, 1.0)
+
+
+## Die Flucht läuft über den Wind: Er wirkt auch ohne Steuerung.
+func _drive_flight(bear: Walrus) -> void:
+	bear.controls_enabled = false # kein Fangen, kein Sprint, kein Brüllen
+	bear.wind = _flee_dir(bear) * float(get_setting("flucht_tempo", 380.0))
+	if bear.wind.length() > 1.0:
+		bear.facing = bear.wind.angle()
+
+
+func _update_bear_state(bear: Walrus) -> void:
+	if bear == null or not bear.alive:
+		return
+	match bear_state:
+		BearState.FLEE:
+			if elapsed < bear_state_until:
+				_drive_flight(bear)
+			else:
+				bear.wind = Vector2.ZERO
+				bear.controls_enabled = _bear_released
+				_bear_state.rpc(BearState.IMMUNE, elapsed + float(get_setting("baer_immun", 6.0)))
+		BearState.IMMUNE:
+			if elapsed >= bear_state_until:
+				_bear_state.rpc(BearState.HUNT, 0.0)
+
+
+## Rundenende, Aufräumen, neue Runde: kein Wind bleibt hängen.
+func _calm_bear() -> void:
+	var bear: Walrus = herd.get_walrus(bear_id) if bear_id != 0 else null
+	if bear:
+		bear.wind = Vector2.ZERO
+
+
+## Brüll-Anzeige an alle, aber nur bei Änderungen.
+func _send_roar_progress() -> void:
+	var free_count := _free_walruses().size()
+	var ids := _valid_roarers(free_count)
+	var needed := RoarPact.needed(free_count) if bear_id != 0 and free_count > 0 else 0
+	if ids == roar_ids and needed == roar_needed:
+		return
+	_roar_progress.rpc(ids, needed)
 
 
 ## Fische einsammeln (das nächste Walross gewinnt) und Ersatz nachlegen.
@@ -359,6 +535,8 @@ func _finish_herd(free: Array[Walrus]) -> void:
 
 func _finish(winners: Array[int], text: String) -> void:
 	finished = true
+	_pact.clear()
+	_calm_bear()
 	herd.set_controls_enabled(false)
 	_finish_round.rpc(elapsed, text)
 	team_round_finished.emit(winners, text)
@@ -447,6 +625,10 @@ func _reset_round(new_round_number: int) -> void:
 	collected = 0
 	total = 0
 	fish.clear()
+	bear_state = BearState.HUNT
+	bear_state_until = 0.0
+	roar_ids = []
+	roar_needed = 0
 	Engine.time_scale = 1.0
 	if new_round_number > 0:
 		round_number = new_round_number
@@ -492,6 +674,28 @@ func _caught(victim_id: int) -> void:
 	if w:
 		RingEffect.spawn(self, w.position, 60.0, Color(1, 0.3, 0.25), 0.6, 2, 5.0)
 	print("[Eisbaer] Fang: %s" % Network.player_name(victim_id))
+
+
+## Host → alle: Der Bär jagt, flieht oder ist unbeeindruckt (bis `until`).
+@rpc("authority", "reliable", "call_local")
+func _bear_state(state: BearState, until: float) -> void:
+	bear_state = state
+	bear_state_until = until
+	match state:
+		BearState.FLEE:
+			Sfx.play("baer_flucht")
+			print("[Eisbaer] verjagt: Runde %d" % round_number)
+		BearState.IMMUNE:
+			print("[Eisbaer] Bär unbeeindruckt: Runde %d" % round_number)
+		BearState.HUNT:
+			print("[Eisbaer] Bär jagt wieder: Runde %d" % round_number)
+
+
+## Host → alle: Wer hat gerade gebrüllt, und wie viele Schreie sind nötig?
+@rpc("authority", "reliable", "call_local")
+func _roar_progress(ids: Array[int], needed: int) -> void:
+	roar_ids = ids
+	roar_needed = needed
 
 
 ## Host → alle: Runde vorbei, Uhr anhalten.
