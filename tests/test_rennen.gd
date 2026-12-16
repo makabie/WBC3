@@ -35,6 +35,7 @@ func _initialize() -> void:
 	_test_start_order()
 	_test_status_and_state()
 	_test_bot_driver_hook()
+	_test_bot_negative_id()
 	await _test_walls()
 	await _test_bot_race()
 	_test_cry_hooks_default()
@@ -541,6 +542,22 @@ func _test_setup_values() -> void:
 	_check(_walrus(other_values, 1).acceleration == 800.0 and _walrus(other_values, 1).friction_factor == 1.0,
 		"Fahrwerte lassen sich überschreiben")
 	_done(other_values)
+	_done(mode)
+
+
+func _test_bot_negative_id() -> void:
+	print("Bot mit negativer ID bleibt auf der Spur")
+	var mode := _make_mode(2)
+	var w: Node = _walrus(mode, 1)
+	for id in range(-11, 0):
+		w.peer_id = posmod(id, 5) + 5
+		mode._bot_hint.clear()
+		var expected: Vector2 = mode._bot_drive(w)["dir"]
+		w.peer_id = id
+		mode._bot_hint.clear()
+		var actual: Vector2 = mode._bot_drive(w)["dir"]
+		_check(actual.is_equal_approx(expected), "ID %d fährt mit Versatz %d px" % [id, (posmod(id, 5) - 2) * 25])
+	w.peer_id = 1
 	_done(mode)
 
 

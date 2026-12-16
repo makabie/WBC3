@@ -7,7 +7,7 @@ extends Node2D
 ## - Walrosse auf allen PCs erzeugen
 ## - Zustand ~60×/s vom Host an alle Clients schicken
 ## - Battle Cries auswerten (Druckwelle, gegenseitiges Aufheben)
-## - Bots steuern (zum Testen)
+## - Bots steuern (aus der Lobby, Übungsplatz, --bot)
 ## - Effekte (Druckwelle, Platscher) auf allen PCs anzeigen
 
 ## Host: ein Battle Cry wurde ausgeführt (für Statistik / Ansager).
@@ -166,6 +166,8 @@ func _spawn(ids: PackedInt32Array, positions: Array, facings: Array) -> void:
 		add_child(w)
 		walruses[ids[i]] = w
 		_by_slot.append(w)
+		if authority and Network.is_bot(ids[i]):
+			add_bot(ids[i])
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +274,7 @@ func _cry_fx(slot: int, level: int) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Bots (nur zum Testen – dumm, aber lebhaft)
+# Bots (dumm, aber lebhaft)
 # ---------------------------------------------------------------------------
 
 func _bot_input(peer_id: int) -> Dictionary:

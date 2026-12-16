@@ -36,8 +36,14 @@ signal session_ended
 const PORT := 24680
 const MAX_PLAYERS := 12
 ## Nur gleiche Versionen dürfen zusammen spielen.
-const PROTOCOL_VERSION := "0.16"
+const PROTOCOL_VERSION := "0.17"
 const MAX_NAME_LENGTH := 16
+
+## Namen der Bots, in dieser Reihenfolge vergeben.
+const BOT_NAMES: Array[String] = ["Bot Bernd", "Bot Berta", "Bot Bruno", "Bot Bärbel",
+	"Bot Benno", "Bot Bianca", "Bot Boris", "Bot Brigitte", "Bot Balduin", "Bot Bettina", "Bot Bodo"]
+## Abschnitt in den Einstellungen des Hosts (auffuellen, stufe).
+const BOT_SECTION := "bots"
 
 ## Feste Farben für bis zu 12 Walrosse (Index = Spielerfarbe).
 const PLAYER_COLORS: Array[Color] = [
@@ -50,8 +56,14 @@ const PLAYER_COLORS: Array[Color] = [
 const COLOR_WISH_SECTION := "skin"
 const COLOR_WISH_KEY := "farbe"
 
-## Peer-ID → { "name": String, "color": int }
+## Peer-ID → { "name": String, "color": int }. Bots (negative IDs, nur vom
+## Host angelegt) haben zusätzlich "bot": Stufe und "fill": bool.
 var players: Dictionary = {}
+## Host: freie Plätze bis zu dieser Zahl mit Bots füllen (0 = aus).
+var bot_fill_target := 0
+## Host: Stufe der auffüllenden Bots.
+var bot_fill_level := "mittel"
+var _next_bot_id := -1
 ## Name des Spielers an diesem PC.
 var local_name := "Walross"
 ## Gewählter Spielmodus (ID aus config/spielmodi.cfg).
@@ -139,6 +151,103 @@ func unique_name(wanted: String) -> String:
 	return wanted
 
 
+## Ist diese ID ein Bot? Gilt auf allen PCs, auch nachdem er weg ist.
+func is_bot(peer_id: int) -> bool:
+	return players.get(peer_id, _known_players.get(peer_id, {})).has("bot")
+
+
+## Stufe eines Bots ("" = kein Bot).
+func bot_level(peer_id: int) -> String:
+	return players.get(peer_id, _known_players.get(peer_id, {})).get("bot", "")
+
+
+## Zahl der auffüllenden Bots in der Spielerliste.
+func fill_bot_count() -> int:
+	var count := 0
+	for info: Dictionary in players.values():
+		if info.get("fill", false):
+			count += 1
+	return count
+
+
+## Host, nur in der Lobby: fester Bot. false, wenn die Lobby voll ist.
+func add_bot(level := "mittel") -> bool:
+	if not is_host() or in_game or players.size() - fill_bot_count() >= MAX_PLAYERS:
+		return false
+	# Ist alles belegt, macht zuerst ein auffüllender Bot Platz.
+	if players.size() >= MAX_PLAYERS:
+		_remove_newest_fill_bot()
+	_create_bot(level, false)
+	_refill_bots()
+	_sync_players.rpc(players)
+	return true
+
+
+## Host, nur in der Lobby: festen Bot entfernen (auffüllende nicht).
+func remove_bot(peer_id: int) -> void:
+	if not is_host() or in_game or not players.has(peer_id):
+		return
+	var info: Dictionary = players[peer_id]
+	if not info.has("bot") or info.get("fill", false):
+		return
+	players.erase(peer_id)
+	_refill_bots()
+	_sync_players.rpc(players)
+
+
+## Host, nur in der Lobby: Auffüll-Ziel (0 oder 2..MAX_PLAYERS) setzen,
+## speichern und anwenden.
+func set_bot_fill(target: int, level: String = bot_fill_level) -> void:
+	if not is_host() or in_game or not _is_valid_fill_target(target):
+		return
+	bot_fill_target = target
+	bot_fill_level = level
+	Settings.set_values(BOT_SECTION, {"auffuellen": target, "stufe": level})
+	_refill_bots()
+	_sync_players.rpc(players)
+
+
+## Host: auffüllende Bots an das Ziel anpassen – fehlen welche, kommen neue,
+## sind es zu viele, gehen die zuletzt gekommenen. Im Match passiert nichts.
+## Verteilt nicht selbst.
+func _refill_bots() -> void:
+	if not is_host() or in_game:
+		return
+	var fixed := players.size() - fill_bot_count()
+	var wanted := maxi(0, mini(bot_fill_target, MAX_PLAYERS) - fixed)
+	while fill_bot_count() > wanted:
+		_remove_newest_fill_bot()
+	while fill_bot_count() < wanted:
+		_create_bot(bot_fill_level, true)
+
+
+func _create_bot(level: String, fill: bool) -> void:
+	var id := _next_bot_id
+	_next_bot_id -= 1
+	players[id] = {"name": _free_bot_name(), "color": _free_color(), "bot": level, "fill": fill}
+
+
+## Bot-IDs werden absteigend vergeben: Die kleinste ist die neueste.
+func _remove_newest_fill_bot() -> void:
+	var newest := 0
+	for id: int in players:
+		if players[id].get("fill", false) and id < newest:
+			newest = id
+	players.erase(newest)
+
+
+## Der erste Name aus BOT_NAMES, den gerade niemand trägt.
+func _free_bot_name() -> String:
+	for bot_name in BOT_NAMES:
+		if unique_name(bot_name) == bot_name:
+			return bot_name
+	return unique_name(BOT_NAMES[0])
+
+
+func _is_valid_fill_target(target: int) -> bool:
+	return target == 0 or (target >= 2 and target <= MAX_PLAYERS)
+
+
 ## Neues Spiel hosten. Gibt OK oder einen Fehlercode zurück.
 func host_game(player_name_text: String) -> Error:
 	leave()
@@ -150,8 +259,13 @@ func host_game(player_name_text: String) -> Error:
 	multiplayer.multiplayer_peer = peer
 	local_name = _clean_name(player_name_text)
 	players = {1: {"name": local_name, "color": _free_color(color_wish())}}
-	_known_players = players.duplicate(true)
 	in_game = false
+	_next_bot_id = -1
+	var saved_target: Variant = Settings.get_value(BOT_SECTION, "auffuellen", 0)
+	bot_fill_target = saved_target if saved_target is int and _is_valid_fill_target(saved_target) else 0
+	bot_fill_level = str(Settings.get_value(BOT_SECTION, "stufe", "mittel"))
+	_refill_bots()
+	_known_players = players.duplicate(true)
 	if not ModeRegistry.has_mode(lobby_mode_id) and not ModeRegistry.get_mode_ids().is_empty():
 		lobby_mode_id = ModeRegistry.get_mode_ids()[0]
 	lobby_options = ModeRegistry.default_options(lobby_mode_id)
@@ -225,10 +339,11 @@ func request_color(index: int) -> void:
 		_request_color.rpc_id(1, index)
 
 
-## Ist diese Farbe schon von einem anderen Spieler belegt?
+## Ist diese Farbe schon von einem anderen Spieler belegt? Bots zählen nicht:
+## Sie geben ihre Farbe an einen Menschen ab, der sie haben will.
 func color_taken_by_other(index: int, peer_id: int) -> bool:
 	for id in players:
-		if id != peer_id and players[id]["color"] == index:
+		if id != peer_id and not players[id].has("bot") and players[id]["color"] == index:
 			return true
 	return false
 
@@ -246,6 +361,8 @@ func return_to_lobby() -> void:
 	if not is_host():
 		return
 	in_game = false
+	_refill_bots()
+	_sync_players.rpc(players)
 	_return_to_lobby.rpc()
 
 
@@ -263,6 +380,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		return
 	if players.erase(peer_id):
 		print("[Netzwerk] Spieler %d hat das Spiel verlassen" % peer_id)
+		_refill_bots() # nur in der Lobby, im Match bleibt die Liste
 		_sync_players.rpc(players)
 		player_left.emit(peer_id)
 
@@ -301,7 +419,7 @@ func _register(player_name_text: String, version: String, wish: int = -1) -> voi
 		reason = "Falsche Spielversion (Host: %s, du: %s)." % [PROTOCOL_VERSION, version]
 	elif in_game:
 		reason = "Das Match läuft bereits. Warte bis zur nächsten Lobby."
-	elif players.size() >= MAX_PLAYERS:
+	elif players.size() - fill_bot_count() >= MAX_PLAYERS:
 		reason = "Das Spiel ist voll (%d Spieler)." % MAX_PLAYERS
 	if reason != "":
 		_rejected.rpc_id(sender, reason)
@@ -311,11 +429,27 @@ func _register(player_name_text: String, version: String, wish: int = -1) -> voi
 				multiplayer.multiplayer_peer.disconnect_peer(sender))
 		return
 	# Namen sind je Lobby eindeutig – die Abend-Wertung (Evening) zählt nach Namen.
-	players[sender] = {"name": unique_name(_clean_name(player_name_text)), "color": _free_color(wish)}
+	_add_human(sender, player_name_text, wish)
 	print("[Netzwerk] %s ist beigetreten (ID %d)" % [players[sender]["name"], sender])
 	_sync_players.rpc(players)
 	_sync_lobby.rpc_id(sender, lobby_mode_id, lobby_options)
 	_welcome.rpc_id(sender)
+
+
+## Host: Mensch in die Spielerliste aufnehmen (verteilt nicht selbst). Ein
+## auffüllender Bot macht Platz, ein Bot mit der Wunschfarbe gibt sie ab.
+func _add_human(peer_id: int, player_name_text: String, wish: int) -> void:
+	var color := _free_color(wish, false)
+	players[peer_id] = {"name": unique_name(_clean_name(player_name_text)), "color": color}
+	_refill_bots()
+	_recolor_bots(color)
+
+
+## Host: Bots, die diese Farbe tragen, bekommen die nächste freie.
+func _recolor_bots(index: int) -> void:
+	for id: int in players:
+		if players[id].has("bot") and players[id]["color"] == index:
+			players[id]["color"] = _free_color()
 
 
 ## Client → Host: „Ich hätte gern diese Farbe.“
@@ -334,6 +468,8 @@ func _apply_color_request(sender: int, index: int) -> bool:
 		return false
 	if players[sender]["color"] != index:
 		players[sender]["color"] = index
+		if not players[sender].has("bot"):
+			_recolor_bots(index)
 		_sync_players.rpc(players)
 	return true
 
@@ -396,13 +532,22 @@ func _clean_name(text: String) -> String:
 
 
 ## Die Wunschfarbe, falls frei – sonst die erste Farbe, die noch niemand hat.
-func _free_color(wish: int = -1) -> int:
+## Für den Wunsch eines Menschen gelten Bot-Farben als frei.
+func _free_color(wish: int = -1, bots_block_wish: bool = true) -> int:
 	var used := {}
+	var used_by_humans := {}
 	for p in players.values():
 		used[p["color"]] = true
-	if wish >= 0 and wish < PLAYER_COLORS.size() and not used.has(wish):
+		if not p.has("bot"):
+			used_by_humans[p["color"]] = true
+	var blocking := used if bots_block_wish else used_by_humans
+	if wish >= 0 and wish < PLAYER_COLORS.size() and not blocking.has(wish):
 		return wish
 	for i in PLAYER_COLORS.size():
 		if not used.has(i):
+			return i
+	# Alles belegt: Ein Mensch bekommt die Farbe eines Bots.
+	for i in PLAYER_COLORS.size():
+		if not blocking.has(i):
 			return i
 	return 0

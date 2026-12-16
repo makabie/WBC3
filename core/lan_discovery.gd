@@ -106,7 +106,7 @@ func _answer_queries() -> void:
 		var info := {
 			"id": _host_id,
 			"name": Network.local_name,
-			"players": Network.players.size(),
+			"players": Network.players.size() - Network.fill_bot_count(),
 			"max": Network.MAX_PLAYERS,
 			"mode": ModeRegistry.get_mode_name(Network.lobby_mode_id),
 			"in_game": Network.in_game,
