@@ -1,0 +1,16 @@
+[
+  {
+    "key": "lobby-bots",
+    "title": "Spiel mit Bots 1/2: Bots in der Lobby hinzufügen, entfernen und freie Plätze auffüllen",
+    "body": "Der Host kann in der Lobby feste Bots hinzufügen und entfernen und mit „Freie Plätze auffüllen bis: N Spieler“ Lücken automatisch füllen. Auffüllende Bots machen beitretenden Spielern Platz. Bots sind Einträge mit negativer ID in `Network.players` (`\"bot\"`, `\"fill\"`). Die Herde steuert sie in allen vier Modi automatisch mit dem heutigen Bot-Verhalten, und der Matchstart wartet nicht auf sie. Extras, LAN-Liste und Abend-Wertung lassen Bots aus, das Protokoll steigt auf 0.17, und neu ist `--bots=N`.\n\nAbnahme: Der Host kann allein mit Bots jeden Modus bis zum Matchende spielen. Clients sehen Bots mit „(Bot)“ in der Spielerliste. `tests/test_bots.gd` (Teil Paket 1) und alle vorhandenen Tests sind grün.",
+    "plan_anchor": "lobby-bots",
+    "blocked_by": []
+  },
+  {
+    "key": "schwierigkeit",
+    "title": "Spiel mit Bots 2/2: Schwierigkeitsgrad Leicht, Mittel, Schwer",
+    "body": "Neues Profil `core/bot_skill.gd` (Reaktion, Tempo, Wackeln, Mut, Zielfehler, Vorhalten, Vorsicht), das Herde, Arena, Eisbär und Rennen lesen. „Mittel“ entspricht genau dem bisherigen Verhalten. In der Lobby stellt der Host die Stufe je festen Bot und für alle auffüllenden Bots ein, und die Spielerliste zeigt „(Bot · Stufe)“. Neu ist `--bot-level`.\n\nAbnahme: Die Stufe ist einstellbar und wird auf allen PCs angezeigt. Die vorhandenen Bot-Tests sind unverändert grün. In einem festen Zufalls-Testlauf gewinnen schwere Bots auf der Eisscholle deutlich öfter als leichte (`tests/test_bots.gd`, Teil Paket 2).",
+    "plan_anchor": "schwierigkeit",
+    "blocked_by": ["lobby-bots"]
+  }
+]
