@@ -260,10 +260,12 @@ Ein Team-Modus für 2–12 Spieler: **Einer jagt als Eisbär, alle anderen samme
 - **Fische:** Die Herde gewinnt, sobald sie gemeinsam **5 Fische je Walross** gesammelt hat. Es liegen immer ein paar Fische auf dem Feld (Ersatz nach 1,5 Sekunden); wer zuerst dran ist, sammelt. Der Bär sammelt nicht.
 - **Sieg der Herde:** Jedes Walross, das dann noch frei ist, bekommt den Rundensieg. **Sieg des Bären:** Er gewinnt, wenn alle gefangen sind oder die Zeit (75 Sekunden) abläuft. Sind beides im selben Moment der Fall, gewinnt der Bär.
 - **Verlassen:** Geht der Bär, endet die Runde ohne Sieger. Geht ein freies Walross, scheidet es ohne Fang-Punkt aus und das Fischziel sinkt um seine 5 Fische.
-- **Battle Cry:** Der Schrei wirkt hier noch als normale Druckwelle.
+- **Gemeinsam brüllen verjagt den Bären:** Brüllen genug Walrosse (mindestens Stufe 2, höchstens 420 Pixel vom Bären entfernt) innerhalb von **1 Sekunde**, flieht er **4 Sekunden** lang von selbst, fängt dabei niemanden und lässt sich danach **6 Sekunden** nicht mehr verjagen. Nötig sind 2 Schreie bei 2–6 freien Walrossen, 3 bei 7–9 und 4 bei 10–11. Das letzte freie Walross schafft es allein, aber nur mit einem Urschrei und nur für 2 Sekunden. Die Punkte über dem Bären zeigen, wie viele Schreie noch fehlen (grau = er ist gerade unbeeindruckt), der Kreis um ihn die Reichweite.
+- **Battle Cry:** Walrosse stoßen sich beim Brüllen nicht gegenseitig weg. Zwischen Walross und Bär wirkt die normale Druckwelle (den schweren Bären bewegt sie nur wenig).
+- **Tipp:** Für diesen Modus ist **Push-to-Roar** zu empfehlen. Sitzen mehrere im selben Raum, löst ein lauter Nachbar sonst auch die Mikrofone der anderen aus.
 - Oben in der Statuszeile steht „Fische 7/20 · Walrosse 4/5 · 0:43“ (verbleibende Zeit); der Bär liest vorweg „Du bist der EISBÄR – fang alle!“.
 
-**Punkte:** 1 für jeden Fisch, 2 fürs Überleben beim Sieg der Herde, 2 für jeden Fang, 3 für den Sieg des Bären. Der Rundensieg zählt für alle Gewinner. Die Statistik zeigt **Fänge** und **Fische**.
+**Punkte:** 1 für jeden Fisch, 2 fürs Überleben beim Sieg der Herde, 2 für jeden Fang, 3 für den Sieg des Bären, 1 fürs Mitbrüllen beim Verjagen. Der Rundensieg zählt für alle Gewinner. Die Statistik zeigt **Fänge**, **Fische** und **Bär verjagt**.
 
 Alle Zahlen (Feldgröße, Rundenzeit, Bärwerte, Fischziel, Punkte) stehen in `config/spielmodi.cfg` im Abschnitt `[eisbaer]`.
 
@@ -329,7 +331,8 @@ rem        Robben-Granate und Eiszapfen-Falle (Flanke, Pausen, Schaden, Stoß, H
 rem Rennen: Strecke und Startplätze für 2–12 Spieler, Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bot-Rennen, place_at, Schrei-Bremse, Hindernisse, drei Strecken, revive
 %GODOT% --headless --path . -s res://tests/test_rennen.gd
 rem Herde gegen Eisbär: Team-Sieg im Match, Haken im Kern, Feld und Startplätze für 2–12 Spieler, Rollen und Bärwerte,
-rem        jeder einmal Bär, Fangen, Fische, Ende (Herde/Bär), Verlassen, Wall hält, Bots (vorher einmal --headless --import)
+rem        jeder einmal Bär, Fangen, Fische, Ende (Herde/Bär), Verlassen, gemeinsames Brüllen (Schwelle, Flucht, Pause),
+rem        Wall hält, Bots (vorher einmal --headless --import)
 %GODOT% --headless --path . -s res://tests/test_eisbaer.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
@@ -428,7 +431,7 @@ sudo ufw allow 24680:24681/udp
 
 ## 10. Einstellungen anpassen
 
-**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone, Granate, Falle und Brüll-Super, Rennen-Werte wie Umläufe, Punkte und Fahrwerte, Eisbär-Werte wie Rundenzeit, Fischziel und Bärstärke …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
+**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone, Granate, Falle und Brüll-Super, Rennen-Werte wie Umläufe, Punkte und Fahrwerte, Eisbär-Werte wie Rundenzeit, Fischziel, Bärstärke und Flucht …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
 **Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`, `powerups=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
@@ -487,7 +490,8 @@ modes/
     snow_field.gd     Eisfeld (Schneewall, Eisblöcke, Startplätze, freie Punkte)
     fish_spots.gd     Zeichnet die Fische
     bear_painter.gd   Zeichnet den Eisbären
-    bear_overlay.gd   „EISBÄR“-Pfeil über dem Bären
+    bear_overlay.gd   „EISBÄR“-Pfeil, Brüll-Anzeige und Flucht-Zeichen am Bären
+    roar_pact.gd      Gemeinsames Brüllen: Schwelle und Zeitfenster (ohne Szene testbar)
   arena/              Spielmodus „Battle-Cry-Arena“
     arena_map.gd      Karte (16:9, Eisblöcke, Wände, Startplätze)
     arena_weapons.gd  Fisch-Kanone, Robben-Granate, Eiszapfen-Falle
@@ -553,7 +557,7 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 
 **Bausteine für Rennmodi:** `walrus.place_at(pos, blick)` setzt ein Walross sofort an einen Ort (Tempo null, hält auch gegen die Physik), `herd.bot_driver` lässt die Bots nach eigener Logik fahren statt zu jagen, `continuous_cd` verhindert das Tunneln durch dünne Wände, `herd.cry_effect` (func(Schreier, Ziel, Stufe, Gegenschrei-Faktor)) und `herd.cry_radius` ersetzen die Druckwelle des Battle Cry, `walrus.revive(pos, blick)` holt ein ins Wasser gefallenes Walross zurück, `walrus.brake(dauer, faktor)` bremst ein Walross aus und `walrus.roar_slows = false` lässt das Brüllen kein Tempo kosten. Vorbild: `modes/rennen/`.
 
-**Bausteine für Team-Modi:** `walrus.mass_factor` macht ein Walross schwerer oder leichter, `walrus.painter` (`func(ci, w)`, auf allen PCs setzen) ersetzt seine Zeichnung und `herd.bot_driver` (`func(w) -> Dictionary`) steuert die Bots komplett – alle drei sind ungesetzt wie bisher. Vorbild: `modes/eisbaer/`.
+**Bausteine für Team-Modi:** `walrus.mass_factor` macht ein Walross schwerer oder leichter, `walrus.painter` (`func(ci, w)`, auf allen PCs setzen) ersetzt seine Zeichnung und `herd.bot_driver` (`func(w) -> Dictionary`) steuert die Bots komplett – alle drei sind ungesetzt wie bisher. Soll die Druckwelle nur bestimmte Paare treffen (z. B. keine Mitstreiter), setzt der Modus `herd.cry_effect` und ruft darin für die übrigen `herd.push_by_cry(schreier, ziel, stufe, faktor)`. Vorbild: `modes/eisbaer/`.
 
 **Gehaltenes Brüllen:** Mit `InputSync.hold_roar = true` (in `setup_mode`, in `_exit_tree` wieder `false`) enthält jede Eingabe `roar` (Brüllstärke 0..1: Taste E = 0,7, Mikrofon über `Mic.roar_strength()` 0,4 … 1,0) und `roar_db` (Pegel, 0 = Taste); einzelne Battle-Cry-Ereignisse ruhen dann. `herd.battle_cry_enabled = false` schaltet die Druckwelle der Herde ab.
 

@@ -11,7 +11,7 @@ extends Node
 ## Vorhandene Namen: schrei_1, schrei_2, schrei_3, platsch, hieb, sprint,
 ## anker, rutschen, bremse, riss, bruch, fisch, countdown, los, rundensieg, fanfare,
 ## orca, sturm, robbe, powerup, kanone, treffer, ko, laden, explosion, falle,
-## bonus, netzteil, feuer, blubbern, mampf
+## bonus, netzteil, feuer, blubbern, mampf, baer_flucht
 
 const SOUND_DIR := "res://assets/sounds/"
 ## So viele Sounds können gleichzeitig laufen (12 gleichzeitige Schreie
