@@ -67,6 +67,9 @@ func _ready() -> void:
 			mode.herd.battle_cry_performed.connect(_on_battle_cry_performed)
 		Network.player_left.connect(_on_player_left)
 		_ready_peers[1] = true
+		for id in ids: # Bots haben keinen PC, der etwas laden müsste
+			if Network.is_bot(id):
+				_ready_peers[id] = true
 		_wait_for_players()
 	else:
 		_client_loaded.rpc_id(1)

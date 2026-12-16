@@ -342,7 +342,7 @@ func _publish_own(key: String) -> void:
 	var data: PackedByteArray = _own.get(key, PackedByteArray())
 	if Network.is_host():
 		for id: int in Network.players:
-			if id != 1:
+			if id != 1 and not Network.is_bot(id):
 				_enqueue(id, 1, key, data)
 	else:
 		_enqueue(1, _my_id(), key, data)
@@ -480,7 +480,7 @@ func _remove_foreign(owner_id: int, key: String, as_server: bool) -> void:
 ## Host: an alle anderen Clients weiterreichen.
 func _relay(owner_id: int, key: String, bytes: PackedByteArray) -> void:
 	for id: int in Network.players:
-		if id != 1 and id != owner_id:
+		if id != 1 and id != owner_id and not Network.is_bot(id):
 			_enqueue(id, owner_id, key, bytes)
 
 
@@ -615,7 +615,7 @@ func _log_completion() -> void:
 	if _complete_logged == Network.players.size() or not Network.is_online() or Network.players.size() < 2:
 		return
 	for id: int in Network.players:
-		if id == _my_id():
+		if id == _my_id() or Network.is_bot(id):
 			continue
 		for key: String in LIMITS:
 			if get_data(id, key).is_empty():

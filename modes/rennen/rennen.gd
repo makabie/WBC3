@@ -520,7 +520,7 @@ func _bot_drive(w: Walrus) -> Dictionary:
 	var hit := track.project(w.position, _bot_hint.get(w.peer_id, -1.0))
 	var s: float = hit["s"]
 	_bot_hint[w.peer_id] = s
-	var offset := (float(w.peer_id % 5) - 2.0) * 25.0
+	var offset := (float(posmod(w.peer_id, 5)) - 2.0) * 25.0
 	# Vor Eisberg oder Loch: durch die breitere Lücke
 	var steer := track.hazards.steer_lateral(s, BOT_HAZARD_AHEAD, offset)
 	var aim_s := s + BOT_AHEAD

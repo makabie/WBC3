@@ -40,6 +40,7 @@ func _initialize() -> void:
 	_test_unique_names()
 	_test_record()
 	_test_ranking()
+	_test_bots_skipped()
 	_test_awards()
 	_test_save_load()
 	await _test_fish()
@@ -128,6 +129,24 @@ func _test_record() -> void:
 		"Erna: Werte aus beiden Verbindungen in einer Zeile")
 	_check(erna["peer_id"] == 7 and erna["color"] == 6, "Zeile merkt sich die neueste Peer-ID und Farbe")
 	_check(_evening.get_row("Niemand") == null, "Unbekannter Name: keine Zeile")
+
+
+func _test_bots_skipped() -> void:
+	print("Bot-Zeilen werden übersprungen")
+	var saved_rows: Dictionary = _evening.rows.duplicate(true)
+	var saved_count: int = _evening.match_count
+	_network._sync_players({
+		1: {"name": "Horst", "color": 3},
+		-1: {"name": "Bot Bernd", "color": 4, "bot": "mittel", "fill": false},
+	})
+	var wins: int = _evening.get_row("Horst")["match_siege"]
+	_evening.record_match(-1, _scores({1: [0, 0], -1: [3, 15]}), {-1: _stat_row({"fische": 9})})
+	_check(_evening.get_row("Bot Bernd") == null, "Ein Bot bekommt keine Zeile")
+	_check(_evening.get_row("Horst")["match_siege"] == wins, "Gewinnt ein Bot, zählt kein Matchsieg")
+	_network._known_players.clear()
+	_evening.rows = saved_rows
+	_evening.match_count = saved_count
+	_evening.save()
 
 
 func _test_ranking() -> void:

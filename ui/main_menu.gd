@@ -11,14 +11,16 @@ extends Control
 ##   Lobby, wenn man verbunden ist, sonst ins Hauptmenü.
 ##
 ## Test-Argumente (siehe core/dev_args.gd):
-##   --name=Horst  --host  --join=IP  --autostart=3  --autostart-delay=SEK  --quit=SEKUNDEN
+##   --name=Horst  --host  --bots=3  --join=IP  --autostart=3  --autostart-delay=SEK  --quit=SEKUNDEN
 
 ## Szene, die den Match-Ablauf steuert (lädt dann den Modus).
 const MATCH_SCENE := "res://core/match/match.tscn"
 ## Siegerehrung (Abend-Wertung, siehe core/evening.gd).
 const CEREMONY_SCENE := "res://ui/award_ceremony.tscn"
-## Mindestens so viele Spieler braucht ein Match.
+## Mindestens so viele Spieler braucht ein Match (Bots zählen mit).
 const MIN_PLAYERS := 2
+## Die Liste der Bots wird höchstens so hoch, darüber hinaus wird gescrollt.
+const BOT_LIST_MAX_HEIGHT := 100.0
 
 ## Host: startet automatisch, sobald so viele Spieler da sind (0 = aus).
 var _autostart_players := 0
@@ -50,6 +52,14 @@ func _ready() -> void:
 	%WalrossKnopf.pressed.connect(_show_walrus_page)
 	%WalrossStartKnopf.pressed.connect(_show_walrus_page)
 	%EhrungKnopf.pressed.connect(_on_ceremony_pressed)
+	%BotKnopf.pressed.connect(func(): Network.add_bot())
+	%AuffuellenAuswahl.add_item("Aus")
+	%AuffuellenAuswahl.set_item_metadata(0, 0)
+	for target in range(2, Network.MAX_PLAYERS + 1):
+		%AuffuellenAuswahl.add_item("%d Spieler" % target)
+		%AuffuellenAuswahl.set_item_metadata(%AuffuellenAuswahl.item_count - 1, target)
+	%AuffuellenAuswahl.item_selected.connect(func(i):
+		Network.set_bot_fill(%AuffuellenAuswahl.get_item_metadata(i)))
 	%NeuerAbendKnopf.pressed.connect(_on_new_evening_pressed)
 	_new_evening_dialog = ConfirmationDialog.new()
 	_new_evening_dialog.title = "Neuer Abend"
@@ -252,10 +262,10 @@ func _update_lobby() -> void:
 
 	%SpielerText.text = "Spieler (%d/%d):" % [Network.players.size(), Network.MAX_PLAYERS]
 	%SpielerListe.clear()
-	var ids := Network.players.keys()
-	ids.sort()
-	for peer_id in ids:
+	for peer_id: int in _sorted_player_ids():
 		var text := Extras.full_name(peer_id)
+		if Network.is_bot(peer_id):
+			text += "  (Bot, füllt auf)" if Network.players[peer_id].get("fill", false) else "  (Bot)"
 		if peer_id == 1:
 			text += "  (Host)"
 		if peer_id == Network.my_id():
@@ -263,6 +273,7 @@ func _update_lobby() -> void:
 		# Foto als kleines rundes Symbol (ohne Foto: kein Symbol)
 		var index: int = %SpielerListe.add_item(text, Extras.get_look(peer_id).photo_icon)
 		%SpielerListe.set_item_custom_fg_color(index, Network.player_color(peer_id))
+	_update_bot_area()
 
 	# Modus-Auswahl: nur der Host darf ändern.
 	%ModusAuswahl.disabled = not Network.is_host()
@@ -275,7 +286,7 @@ func _update_lobby() -> void:
 	var enough := Network.players.size() >= MIN_PLAYERS
 	%StartKnopf.visible = Network.is_host()
 	%StartKnopf.disabled = not enough
-	%StartKnopf.text = "Match starten!" if enough else "Warte auf Mitspieler (min. %d) ..." % MIN_PLAYERS
+	%StartKnopf.text = "Match starten!" if enough else "Warte auf Mitspieler oder Bots (min. %d) ..." % MIN_PLAYERS
 	if enough and Network.is_host():
 		# Starten geht immer – was fehlt, wird im Match gedrosselt nachgeliefert.
 		var loading := Extras.pending_peers().size()
@@ -290,6 +301,62 @@ func _update_lobby() -> void:
 	if Network.is_host() and _autostart_players > 0 and Network.players.size() >= _autostart_players:
 		_autostart_players = 0
 		_autostart()
+
+
+## Erst die Menschen (IDs aufsteigend), dann die Bots in der Reihenfolge, in
+## der sie gekommen sind (IDs absteigend).
+func _sorted_player_ids() -> Array:
+	var ids: Array = Network.players.keys()
+	ids.sort_custom(func(a: int, b: int) -> bool:
+		if (a < 0) != (b < 0):
+			return b < 0
+		return a > b if a < 0 else a < b)
+	return ids
+
+
+## Bereich „Bots“: nur für den Host.
+func _update_bot_area() -> void:
+	%BotBereich.visible = Network.is_host()
+	if not Network.is_host():
+		return
+	var full: bool = Network.players.size() - Network.fill_bot_count() >= Network.MAX_PLAYERS
+	%BotKnopf.disabled = full
+	%BotKnopf.tooltip_text = "Die Lobby ist voll (%d Spieler)." % Network.MAX_PLAYERS if full else ""
+	for i in %AuffuellenAuswahl.item_count:
+		if %AuffuellenAuswahl.get_item_metadata(i) == Network.bot_fill_target:
+			%AuffuellenAuswahl.select(i)
+	_build_bot_list()
+
+
+## Eine Zeile je Bot: feste mit „Entfernen“, auffüllende mit Hinweis.
+func _build_bot_list() -> void:
+	for child in %BotListe.get_children():
+		%BotListe.remove_child(child)
+		child.queue_free()
+	for peer_id: int in _sorted_player_ids():
+		if not Network.is_bot(peer_id):
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var label := Label.new()
+		label.text = Network.player_name(peer_id)
+		label.custom_minimum_size.x = 160
+		label.add_theme_color_override("font_color", Network.player_color(peer_id))
+		row.add_child(label)
+		if Network.players[peer_id].get("fill", false):
+			var hint := Label.new()
+			hint.text = "füllt auf – geht, sobald jemand beitritt"
+			row.add_child(hint)
+		else:
+			var button := Button.new()
+			button.text = "Entfernen"
+			button.tooltip_text = "Bot entfernen"
+			button.pressed.connect(func(): Network.remove_bot(peer_id))
+			row.add_child(button)
+		%BotListe.add_child(row)
+	var height: float = %BotListe.get_combined_minimum_size().y
+	%BotScroll.custom_minimum_size.y = minf(height, BOT_LIST_MAX_HEIGHT)
+	%BotScroll.visible = %BotListe.get_child_count() > 0
 
 
 ## Test-Hilfe: automatisch starten (optional nach --autostart-delay Sekunden).
@@ -426,8 +493,6 @@ func _handle_dev_args() -> void:
 	var args := DevArgs.parse()
 	if args.has("name"):
 		%NameEingabe.text = args["name"]
-	if args.has("autostart"):
-		_autostart_players = int(args["autostart"])
 	if args.has("autostart-delay"):
 		_autostart_delay = float(args["autostart-delay"])
 	if args.has("host"):
@@ -438,6 +503,14 @@ func _handle_dev_args() -> void:
 				Network.set_lobby_mode(args["modus"])
 			else:
 				push_warning("Unbekannter Spielmodus: %s" % args["modus"])
+		# --bots=3: so viele feste Bots dazuholen
+		for i in int(args.get("bots", "0")):
+			Network.add_bot()
+		# Erst jetzt scharf schalten: Modus und Bots stehen, bevor gestartet wird.
+		if args.has("autostart"):
+			_autostart_players = int(args["autostart"])
+			# Verzögert: Ein sofortiger Start nähme die Szene noch in _ready weg.
+			_update_lobby.call_deferred()
 	elif args.has("join"):
 		%IpEingabe.text = args["join"]
 		_join(args["join"])

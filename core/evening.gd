@@ -63,6 +63,7 @@ func _ready() -> void:
 ## Host: Ein Match ist vorbei. winner_id = 0: kein Matchsieg (z. B. abgebrochen).
 ## scores: Peer-ID → { "punkte", "siege" }, stats: Peer-ID → Stats-Werte.
 ## Name und Farbe kommen aus Network – auch für Spieler, die vorzeitig gingen.
+## Bots werden nicht gewertet; gewinnt ein Bot, bekommt niemand den Matchsieg.
 func record_match(winner_id: int, scores: Dictionary, stats: Dictionary) -> void:
 	var ids := {}
 	for id in scores:
@@ -70,6 +71,8 @@ func record_match(winner_id: int, scores: Dictionary, stats: Dictionary) -> void
 	for id in stats:
 		ids[id] = true
 	for id in ids:
+		if Network.is_bot(id):
+			continue # der Abend gehört den Menschen
 		var row := _row_for(Network.player_name(id))
 		row["peer_id"] = id
 		var color := Network.player_color_index(id)

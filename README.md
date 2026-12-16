@@ -76,6 +76,8 @@ Nach dem Match geht es automatisch zurück in die Lobby. Wer mitten im Match geh
 
 **Namen sind eindeutig:** Gibt es einen Namen schon (Groß-/Kleinschreibung egal), hängt der Host eine Nummer an – das zweite „Walross“ heißt „Walross 2“.
 
+**Mit Bots spielen:** Zu wenige Leute? In der Lobby hat der Host unter der Spielerliste den Bereich **Bots**. **+ Bot hinzufügen** holt einen festen Bot dazu (Bot Bernd, Bot Berta, …), **Entfernen** schickt ihn wieder weg. Mit **Freie Plätze auffüllen bis: N Spieler** füllt das Spiel Lücken selbst mit Bots auf; tritt jemand bei, macht ein auffüllender Bot Platz, feste Bots bleiben. Bots zählen für die Mindestzahl von 2 Walrossen – man kann also auch ganz allein spielen. Sie holen Punkte und Rundensiege wie alle anderen, stehen aber nicht in der Abend-Wertung. Das Auffüll-Ziel merkt sich der Host für das nächste Mal.
+
 ### Abend-Wertung & Siegerehrung
 
 Der Host zählt alle Matches des Abends zusammen: Matchsiege, Rundensiege, Punkte, Rausschubser, Selbst-Platscher, geworfene Fische (als Geister-Möwe) und den lautesten Schrei. Gezählt wird **nach Spielername** – wer sich neu verbindet, behält seine Werte, solange er denselben Namen benutzt. Wer mitten am Abend seinen Namen ändert, bekommt eine zweite Zeile. Bricht ein Match ab („Zu wenige Walrosse übrig!“), zählen Punkte und Statistik, aber kein Matchsieg.
@@ -288,6 +290,7 @@ start "" %GODOT% --path . -- --profil=kalle --name=Kalle --join=127.0.0.1
 | `--name=Horst` | Spielername |
 | `--host` | sofort hosten |
 | `--modus=arena` | nur mit `--host`: diesen Spielmodus wählen (`eisscholle`, `arena`, `rennen`, ID aus `config/spielmodi.cfg`; ohne: der erste, also die Eisscholle) |
+| `--bots=3` | nur mit `--host`: 3 feste Bots in die Lobby holen (mit `--autostart` zählen sie mit) |
 | `--join=IP` | sofort beitreten |
 | `--autostart=3` | Host startet das Match, sobald 3 Spieler da sind |
 | `--autostart-delay=30` | … aber erst 30 Sekunden danach |
@@ -336,8 +339,16 @@ rem        Wall hält, Bots (vorher einmal --headless --import)
 %GODOT% --headless --path . -s res://tests/test_eisbaer.gd
 rem Hauptmenü: „Mein Walross“ aus Hauptmenü und Lobby, Rückweg, Farben, gilt in jedem Modus
 %GODOT% --headless --path . -s res://tests/test_menue.gd
+rem Bots: hinzufügen/entfernen, Auffüllen, Platz machen, Farben, LAN-Zählung, Lobby-Bereich, ein Match Eisscholle mit 3 Bots (gut 1 Minute)
+%GODOT% --headless --path . -s res://tests/test_bots.gd
 rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (braucht ein Fenster, also ohne --headless)
 %GODOT% --path . -s res://tests/test_walross_bild.gd
+```
+
+**Eisscholle mit 3 Bots** (eine einzige Instanz ohne Fenster; das eigene Walross steuert `--bot`):
+
+```bat
+%GODOT% --headless --path . -- --profil=horst --name=Horst --host --bots=3 --autostart=4 --bot --mode-set=siege_fuer_match:1 --quit=180
 ```
 
 **Arena mit Bots** (Host und zwei Clients ohne Fenster; alle drei schreiben dieselben `[Arena]`-Zeilen):
@@ -573,6 +584,7 @@ Die Walrosse bringt man mit dem fertigen Baustein `core/walrus/walrus_herd.gd` (
 | „Keine Verbindung zum Host möglich“ | Firewall auf dem **Host**-PC (Abschnitt 9). IP richtig? |
 | „Falsche Spielversion“ | Alle müssen denselben Export verwenden. |
 | „Das Match läuft bereits“ | Warten, bis der Host wieder in der Lobby ist. |
+| Ich bin allein – reicht das? | Ja: hosten und in der Lobby **+ Bot hinzufügen** (Abschnitt 3, „Mit Bots spielen“). |
 | Brüllen wird nicht erkannt | In der Lobby das richtige Mikrofon wählen und den Brüll-Test wiederholen. Bei Push-to-Roar: E halten! |
 | Brüllen wird ständig erkannt | Brüll-Test wiederholen und dabei beim „normal sprechen“ ruhig etwas lauter sprechen. Oder Push-to-Roar einschalten. |
 | Kein Ton | Lautstärke des Systems prüfen. Sounds liegen in `assets/sounds/`. |
