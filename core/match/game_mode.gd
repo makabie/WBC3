@@ -14,6 +14,7 @@ extends Node2D
 ##   Runde starten:      prepare_round() → Countdown → begin_round()
 ##   Spielstand prüfen:  der Modus prüft selbst (z. B. in _physics_process)
 ##   Sieger melden:      round_finished.emit(sieger_id)
+##                       (Teams: team_round_finished.emit(sieger_ids, text))
 ##   Punkte liefern:     points_awarded.emit(peer_id, punkte, grund)
 ##   Ansager-Ruf:        callout.emit("doppel_platsch")
 ##
@@ -32,6 +33,9 @@ extends Node2D
 
 ## Host: Runde ist vorbei. winner_id = 0 heißt: kein Sieger (Unentschieden).
 signal round_finished(winner_id: int)
+## Host: Runde vorbei, mehrere Sieger (leer = niemand), eigener Text. Jeder
+## genannte Spieler bekommt einen Rundensieg (für Team-Modi).
+signal team_round_finished(winner_ids: Array[int], text: String)
 ## Host: Ein Spieler bekommt Punkte (jederzeit möglich).
 signal points_awarded(peer_id: int, points: int, reason: String)
 ## Host: Großer Text in der Bildschirmmitte bei allen.

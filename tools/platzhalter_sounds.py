@@ -124,3 +124,6 @@ save("blubbern", sum((tone(lambda t, f=f: f + t * 300, 0.1, math.sin, 0.01, 0.07
 # Rennen: Schrei-Bremse
 save("bremse", mix(noise(0.35, 0.002, 0.3, 0.3),
                    tone(lambda t: 700 - t * 1500, 0.35, saw, 0.002, 0.25)))  # „Fwuuuu“: Schallwelle bremst ab
+# Herde gegen Eisbär
+save("mampf", sum((tone(lambda t, f=f: f * (1 - 0.5 * t), 0.1, saw, 0.003, 0.05) + [0.0] * 800
+                   for f in (180, 150, 120)), []))  # „Mampf-mampf-mampf!“ beim Fangen

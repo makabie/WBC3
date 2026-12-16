@@ -37,9 +37,11 @@ var bot_home: Callable
 ## func(w: Walrus, input: Dictionary) -> Dictionary. Gilt nur für lebende
 ## Walrosse.
 var bot_extra: Callable
-## Optional: fährt statt der Jagd-Logik (z. B. Renn-Bots),
-## func(w: Walrus) -> Dictionary (Eingabe). Gilt nur für lebende Walrosse;
-## bot_extra bearbeitet das Ergebnis weiter.
+## Optional: Bot-Eingabe komplett vom Modus statt der Jagd-Logik (z. B.
+## Renn-Bots), func(w: Walrus) -> Dictionary (dir, sprint, tusk, anchor). Gilt
+## nur für lebende Walrosse; ungesetzt laufen Bots wie bisher, bot_extra
+## bearbeitet das Ergebnis weiter. Darf nur synchronisierte Daten lesen (Bots
+## gibt es auch auf Clients mit --bot).
 var bot_driver: Callable
 ## Aus: kein Platscher-Sound und -Ring beim Ausscheiden (Modi ohne Wasser).
 ## Auf allen PCs setzen (in setup_mode), der eigene Platsch-Schrei bleibt.
