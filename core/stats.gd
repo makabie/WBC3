@@ -14,6 +14,8 @@ extends Node
 ##   fische             – als Geister-Möwe abgeworfene Fische
 ##   abschuesse         – Gegner ausgeschaltet (Arena)
 ##   schaden            – an Gegnern verursachter Schaden (Arena)
+##   rennsiege          – Rennen als Erster beendet (Rennen)
+##   zieleinlaeufe      – Rennen im Ziel beendet (Rennen)
 ##   faenge             – Walrosse gefangen (Herde gegen Eisbär)
 ##   eisfische          – Fische eingesammelt (Herde gegen Eisbär)
 
@@ -29,6 +31,8 @@ const DEFAULTS := {
 	"fische": 0,
 	"abschuesse": 0,
 	"schaden": 0,
+	"rennsiege": 0,
+	"zieleinlaeufe": 0,
 	"faenge": 0,
 	"eisfische": 0,
 }

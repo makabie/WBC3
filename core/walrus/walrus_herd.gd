@@ -37,14 +37,24 @@ var bot_home: Callable
 ## func(w: Walrus, input: Dictionary) -> Dictionary. Gilt nur für lebende
 ## Walrosse.
 var bot_extra: Callable
-## Optional: Bot-Eingabe komplett vom Modus, func(w: Walrus) -> Dictionary
-## (dir, sprint, tusk, anchor). Gilt nur für lebende Walrosse; ungesetzt
-## laufen Bots wie bisher. Darf nur synchronisierte Daten lesen (Bots gibt es
-## auch auf Clients mit --bot).
+## Optional: Bot-Eingabe komplett vom Modus statt der Jagd-Logik (z. B.
+## Renn-Bots), func(w: Walrus) -> Dictionary (dir, sprint, tusk, anchor). Gilt
+## nur für lebende Walrosse; ungesetzt laufen Bots wie bisher, bot_extra
+## bearbeitet das Ergebnis weiter. Darf nur synchronisierte Daten lesen (Bots
+## gibt es auch auf Clients mit --bot).
 var bot_driver: Callable
 ## Aus: kein Platscher-Sound und -Ring beim Ausscheiden (Modi ohne Wasser).
 ## Auf allen PCs setzen (in setup_mode), der eigene Platsch-Schrei bleibt.
 var splash_on_death := true
+## Battle Cry: Reichweite je Stufe – für die Druckwelle und den Ring in
+## _cry_fx. Der Modus darf sie auf allen PCs ersetzen (in setup_mode).
+var cry_radius: Array[float] = CRY_RADIUS
+## Optional: ersetzt die Druckwelle, der Modus entscheidet selbst, wer
+## getroffen wird. func(source: Walrus, target: Walrus, level: int,
+## counter: float) -> void; counter ist CRY_COUNTER_FACTOR, wenn target
+## gleichzeitig selbst brüllt, sonst 1.0. Ungesetzt: Druckwelle wie bisher.
+## Nur auf dem Host gerufen, für jedes lebende Walross außer dem Schreier.
+var cry_effect: Callable
 ## Aus: Battle Cries (Druckwelle) ruhen ganz – angefragte Schreie und
 ## Bot-Schreie tun nichts. Für Modi mit eigenem Brüllen (z. B. der
 ## Brüll-Super der Arena). Auf dem Host in setup_mode setzen.
@@ -228,10 +238,14 @@ func _resolve_cries() -> void:
 		screamers[cry["walrus"]] = true
 	for cry in _pending_cries:
 		var source: Walrus = cry["walrus"]
-		var radius: float = CRY_RADIUS[cry["level"] - 1]
+		var radius: float = cry_radius[cry["level"] - 1]
 		var push: float = CRY_PUSH[cry["level"] - 1]
 		for target in get_alive_walruses():
 			if target == source:
+				continue
+			if cry_effect.is_valid():
+				cry_effect.call(source, target, cry["level"],
+					CRY_COUNTER_FACTOR if screamers.has(target) else 1.0)
 				continue
 			var offset := target.position - source.position
 			var dist := offset.length()
@@ -251,7 +265,7 @@ func _cry_fx(slot: int, level: int) -> void:
 		return
 	var w := _by_slot[slot]
 	Extras.play_voice(w.peer_id, "schrei_%d" % clampi(level, 1, 3))
-	RingEffect.spawn(self, w.position, CRY_RADIUS[level - 1], CRY_COLORS[level - 1], 0.45, level + 1, 4.0 + level * 2.0)
+	RingEffect.spawn(self, w.position, cry_radius[level - 1], CRY_COLORS[level - 1], 0.45, level + 1, 4.0 + level * 2.0)
 
 
 # ---------------------------------------------------------------------------
@@ -259,10 +273,8 @@ func _cry_fx(slot: int, level: int) -> void:
 # ---------------------------------------------------------------------------
 
 func _bot_input(peer_id: int) -> Dictionary:
-	var me := get_walrus(peer_id)
-	if bot_driver.is_valid() and me != null and me.alive:
-		return bot_driver.call(me)
 	var input := _bot_move_input(peer_id)
+	var me := get_walrus(peer_id)
 	if bot_extra.is_valid() and me != null and me.alive:
 		input = bot_extra.call(me, input)
 	return input
@@ -274,6 +286,8 @@ func _bot_move_input(peer_id: int) -> Dictionary:
 		# Ausgeschieden (z. B. als Möwe): ziellos kreisen, ab und zu Leertaste
 		var t := Time.get_ticks_msec() / 1000.0 + peer_id % 100
 		return {"dir": Vector2.from_angle(t * 0.7), "sprint": randf() < 0.02, "tusk": false, "anchor": false}
+	if bot_driver.is_valid():
+		return bot_driver.call(me)
 	var home_center := bot_center
 	var safe_radius := bot_safe_radius
 	if bot_home.is_valid():

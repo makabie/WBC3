@@ -52,8 +52,23 @@ a { color:var(--accent); }
 <p class="lead">2–12 Spieler bekommen einen Renn-Modus: auf dem Bauch um die Wette über Eis, an Eisbergen vorbei und durch Fischschwärme – und wer von hinten brüllt, bremst die Vorderen aus.</p>
 </header>
 
+<section id="stand" class="card">
+<h2>Stand: 3. Dezember 2026 – alle Pakete umgesetzt</h2>
+<p>Der Plan wurde mit #36 freigegeben. Alle drei Arbeitspakete sind auf <code>main</code>:</p>
+<div class="scroll"><table>
+<thead><tr><th>Paket</th><th>Teil-Issue</th><th>Pull Request</th></tr></thead>
+<tbody>
+<tr><td><a href="#rennen">1 Spielbares Rennen</a></td><td>#45</td><td>#50</td></tr>
+<tr><td><a href="#schrei-bremse">2 Schrei-Bremse</a></td><td>#46</td><td>#53</td></tr>
+<tr><td><a href="#hindernisse">3 Hindernisse und Strecken</a></td><td>#47</td><td>#55</td></tr>
+</tbody></table></div>
+<p>Abgleich mit dem Code: <code>modes/rennen/</code> enthält <code>rennen.gd/.tscn</code>, <code>race_tracks.gd</code>, <code>race_track.gd</code>, <code>race_progress.gd</code>, <code>race_hazards.gd</code> und <code>minimap.gd</code>. Im Kern gibt es <code>Walrus.place_at()</code>, <code>revive()</code>, <code>brake()</code>, <code>FLAG_BRAKED = 8192</code>, <code>roar_slows</code> sowie in der Herde <code>bot_driver</code>, <code>cry_radius</code> und <code>cry_effect</code>. <code>[rennen]</code> in <code>config/spielmodi.cfg</code> hat die Lobby-Optionen Umläufe, Strecke und Hindernisse und alle Schrei-Werte. README Abschnitt 6c beschreibt den Modus, <code>tests/test_rennen.gd</code> deckt die Tests unten ab.</p>
+<p><strong>Mit dieser Überarbeitung ändert sich nichts am Umfang.</strong> <code>issues.json</code> bleibt unverändert (gleiche Schlüssel, gleiche drei Pakete), es kommt kein Paket dazu. Die Abschnitte unten sind der Entwurf, nach dem gebaut wurde. Was sich am Code-Stand seit dem Planen geändert hat, steht jeweils dabei.</p>
+</section>
+
 <section id="problem">
 <h2>1. Problem</h2>
+<p><em>Ausgangslage beim Planen (vor #45). Heute ist das alles gelöst, siehe Stand.</em></p>
 <ul>
 <li><strong>Es gibt nur einen Modus.</strong> <code>config/spielmodi.cfg</code> enthält allein <code>[eisscholle]</code>. <code>walrus.gd</code> nennt sich zwar „modusneutral (für Eisscholle, Arena, Rennen …)“, ein Rennen gibt es aber nicht: keine Strecke, keine Wände, keine Rundenzählung, keine mitfahrende Kamera.</li>
 <li><strong>Der Battle Cry wirkt im Rennen verkehrt herum.</strong> <code>WalrusHerd._resolve_cries()</code> stößt alle vom Schreier <em>weg</em>. Wer von hinten brüllt, schiebt den Vordermann also an. Zugleich verliert der Schreier selbst fast alles Tempo: <code>start_roar()</code> rechnet <code>linear_velocity *= 0.2</code> und sperrt 0,5 s die Steuerung.</li>
@@ -107,7 +122,7 @@ a { color:var(--accent); }
 <p><strong>Gilt für jedes Paket:</strong></p>
 <ul>
 <li>Es gibt keine AGENTS.md, CLAUDE.md oder ADRs. Maßgeblich sind README Abschnitt 12 und der Code-Stil: deutsche Kommentare, Zahlen in <code>spielmodi.cfg</code>, gezeichnete Grafik.</li>
-<li><code>PROTOCOL_VERSION</code> um einen Schritt erhöhen, vom dann aktuellen Stand aus (heute <code>"0.7"</code>; andere Pläne zählen parallel weiter).</li>
+<li><code>PROTOCOL_VERSION</code> um einen Schritt erhöhen, vom dann aktuellen Stand aus (beim Planen <code>"0.7"</code>; nach allen drei Paketen und den parallelen Plänen steht <code>core/network.gd</code> heute auf <code>"0.14"</code>).</li>
 <li>README nachziehen: Regeln als neuer Abschnitt „6c“ (6b ist laut Plan zu #30 die Arena, die Nummern bleiben so stehen), dazu Abschnitte 7, 10 und 11.</li>
 <li>Neue Sounds am Ende von <code>tools/platzhalter_sounds.py</code> und nur mit <code>tone()</code>: ohne <code>noise()</code> verschieben sie die Zufallsfolge anderer Branches nicht. Namensliste in <code>sfx.gd</code> ergänzen.</li>
 <li>Keine neuen Ansager-Schlüssel (bräuchten Piper-Aufnahmen). Große Texte über <code>announcement</code>; „Urschrei!“ kommt über die Herde von selbst.</li>
@@ -116,6 +131,7 @@ a { color:var(--accent); }
 
 <section class="card" id="rennen">
 <h3>Paket 1: Spielbares Rennen</h3>
+<p><strong>Umgesetzt:</strong> #45, Pull Request #50.</p>
 <p>Eine Strecke nur mit Schneewänden, vollständiger Rennablauf. Der Battle Cry wirkt hier noch wie bisher.</p>
 
 <h4>Kern: Walross und Herde</h4>
@@ -129,7 +145,7 @@ var bot_driver: Callable   # func(w: Walrus) -&gt; Dictionary (Eingabe)
 # in _bot_input(), direkt nach der Prüfung auf „ausgeschieden“:
 if bot_driver.is_valid():
     return bot_driver.call(me)</code></pre>
-<p>Kommt vorher der Haken <code>bot_extra</code> aus Plan #30, läuft dessen Nachbearbeitung auch über das Ergebnis von <code>bot_driver</code>.</p>
+<p>Kommt vorher der Haken <code>bot_extra</code> aus Plan #30, läuft dessen Nachbearbeitung auch über das Ergebnis von <code>bot_driver</code>. So ist es heute gebaut: <code>_bot_move_input()</code> fragt <code>bot_driver</code>, danach bearbeitet <code>bot_extra</code> das Ergebnis.</p>
 
 <h4>Dateien in modes/rennen/</h4>
 <div class="scroll"><table>
@@ -198,6 +214,7 @@ sprint_stoss=300.0</code></pre>
 
 <section class="card" id="schrei-bremse">
 <h3>Paket 2: Der Schrei von hinten bremst</h3>
+<p><strong>Umgesetzt:</strong> #46, Pull Request #53.</p>
 <figure>
 <svg viewBox="0 0 360 170" role="img" aria-label="Wer vor dem Schreier in Reichweite ist, wird gebremst; wer dahinter oder außer Reichweite ist, nicht">
   <path class="edge" d="M-10 85 H370"/>
@@ -265,6 +282,7 @@ func brake(duration: float, factor: float) -&gt; void</code></pre>
 
 <section class="card" id="hindernisse">
 <h3>Paket 3: Eisberge, Wasser, Fischschwärme und drei Strecken</h3>
+<p><strong>Umgesetzt:</strong> #47, Pull Request #55.</p>
 <h4>Kern: zurück auf die Strecke</h4>
 <pre><code># walrus.gd – Host: Gegenstück zu fall_into_water()
 func revive(pos: Vector2, new_facing: float) -&gt; void
@@ -301,7 +319,7 @@ func revive(pos: Vector2, new_facing: float) -&gt; void
 
 <section id="fragen">
 <h2>4. Offene Entscheidungen</h2>
-<p>Ohne Antwort im Pull Request gilt jeweils die Empfehlung.</p>
+<p>Ohne Antwort im Pull Request galt jeweils die Empfehlung. <strong>Alle drei sind entschieden und so gebaut: jeweils A.</strong> Hier ist nichts mehr offen. Die Fragen bleiben stehen, damit man die Gründe nachlesen kann.</p>
 <div class="ask">
 <h3>Frage 1: Wie steuert man?</h3>
 <ul>
@@ -364,6 +382,7 @@ func revive(pos: Vector2, new_facing: float) -&gt; void
 
 <section id="reihenfolge">
 <h2>7. Umsetzungsreihenfolge</h2>
+<p>Alle Schritte sind erledigt (siehe <a href="#stand">Stand</a>). Zu bauen bleibt nichts mehr. Sind alle drei Teil-Issues geschlossen, ist #31 fertig.</p>
 <ol>
 <li><a href="#rennen">Paket 1</a>: <code>RaceTracks</code> und <code>RaceTrack</code> mit Tests → <code>RaceProgress</code> mit Tests → Kern-Haken <code>place_at</code>, <code>bot_driver</code> → Modus mit Ablauf und RPCs → Kamera, Minikarte, Status → Bots, <code>--modus</code>, Config, README.</li>
 <li><a href="#schrei-bremse">Paket 2</a>: Walross-Zustand <code>brake</code> → Haken in der Herde → Wirkung im Modus → Anzeige und Sound → Tests, README.</li>

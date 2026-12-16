@@ -22,7 +22,10 @@ func _draw() -> void:
 		return
 	_draw_frost()
 	var max_health: float = arena.max_health()
+	var me_id: int = Network.my_id()
 	for w: Walrus in arena.herd.get_alive_walruses():
+		if arena.power_ups.hides(w, me_id):
+			continue # im Rauch: auch ohne Lebensbalken
 		var health: float = arena.health.get(w.peer_id, max_health)
 		var origin := w.position + BAR_OFFSET - BAR_SIZE / 2.0
 		draw_rect(Rect2(origin - Vector2(1, 1), BAR_SIZE + Vector2(2, 2)), Color(0, 0, 0, 0.7))

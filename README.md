@@ -17,6 +17,7 @@ Gebaut mit **Godot 4** (GDScript). Läuft unter **Windows und Linux**, jeder Spi
 5. [Mikrofon & Brüll-Test](#5-mikrofon--brüll-test)
 6. [Spielmodus „Eisscholle“](#6-spielmodus-eisscholle)
    - [6b. Spielmodus „Battle-Cry-Arena“](#6b-spielmodus-battle-cry-arena)
+   - [6c. Spielmodus „Bauchrutsch-Rennen“](#6c-spielmodus-bauchrutsch-rennen)
    - [6d. Spielmodus „Herde gegen Eisbär“](#6d-spielmodus-herde-gegen-eisbär)
 7. [Mit mehreren Instanzen auf einem PC testen](#7-mit-mehreren-instanzen-auf-einem-pc-testen)
 8. [Exporte bauen (Windows & Linux)](#8-exporte-bauen-windows--linux)
@@ -101,6 +102,8 @@ Am Schluss stehen Podest und alle Preise gemeinsam auf dem Schirm. Der Host brin
 | Vollbild | **F11** | an/aus | – |
 | Intro überspringen | **beliebige Taste** (außer F11) oder Mausklick | direkt ins Hauptmenü | – |
 | Fisch-Kanone (nur Arena) | **linke Maustaste** halten, zielen mit der **Maus** | Fisch-Schuss zum Mauszeiger | 0,35 s |
+| Robben-Granate (nur Arena) | **rechte Maustaste** (einmal pro Druck) | Bogenwurf zum Mauszeiger, Explosion | 5 s |
+| Eiszapfen-Falle (nur Arena) | **Q** | Falle unter dir legen | 6 s |
 | Brüll-Super (nur Arena, statt Battle Cry) | **E** halten oder ins **Mikrofon** brüllen, loslassen | Lädt auf – je lauter und länger, desto schneller; Schallwelle in drei Stufen | 6 s |
 | Match verlassen | **Esc** zweimal | | – |
 
@@ -183,6 +186,8 @@ Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung
 - **Leben:** Jedes Walross hat **100 Lebenspunkte** (Balken über dem Kopf, eigene Zahl oben links). Wer auf null ist, scheidet aus und schaut bis zum Rundenende zu – Wiederbelebung gibt es erst in der nächsten Runde.
 - **Zielen:** Das Walross schaut immer zum **Mauszeiger** (Fadenkreuz), auch im Stehen. Laufen mit **WASD**, der **Sprint** geht in Laufrichtung.
 - **Fisch-Kanone:** **Linke Maustaste** halten – alle 0,35 s fliegt ein Fisch (10 Schaden, kleiner Stoß, Reichweite 870 Pixel). Fische fliegen nicht durch Eisblöcke, und man trifft sich nie selbst. Beim Ausrutschen, Ankern und Brüllen schießt man nicht.
+- **Robben-Granate:** **Rechte Maustaste** (einmal pro Druck, 5 s Pause) – das Walross ruft „Ork!“ und wirft eine Granate im Bogen über Hindernisse zum Mauszeiger (höchstens 420 Pixel weit). Nach 0,8 s explodiert sie: im Radius 110 gibt es **35 Schaden in der Mitte, 15 am Rand** und einen Stoß – auch hinter Wänden. Der Werfer selbst nimmt nur den halben Schaden.
+- **Eiszapfen-Falle:** **Q** (6 s Pause) legt unter dir eine Falle. Nach 1 s ist sie scharf und hält 25 s; höchstens 2 pro Spieler (die älteste verschwindet). Gegner im Umkreis von 34 Pixeln nehmen **25 Schaden** und **rutschen 1,2 s aus**. Die eigene Falle wirkt nie; Gegner sehen sie nur blass. Granaten und Fallen verschwinden am Rundenende, und die **Schallwelle des Brüll-Supers löscht gegnerische Granaten und Fallen** im Radius.
 - **Eis:** In der Arena ist das Eis griffig – die Walrosse sind flinker und rutschen kaum.
 - **Frostring:** Ab **Sekunde 60** zieht sich ein Frostkreis um die Mitte zusammen; nach 45 Sekunden (Sekunde 105) ist die sichere Zone weg. Außerhalb kostet es **8 Leben pro Sekunde**. So endet jede Runde.
 - **Brüll-Super** (statt des normalen Battle Cry): **E halten** oder ins **Mikrofon brüllen** lädt einen Super auf – je **lauter und länger**, desto schneller. Bei Urschrei-Lautstärke ist er nach 2,5 s voll, per Taste E nach gut 3,5 s, beim leisen Grunzen nach rund 6 s. Ein wachsender Ring um das Walross zeigt allen die Ladung (weiß → gelb → rot), unten im HUD läuft der eigene Balken.
@@ -197,12 +202,53 @@ Ein Top-down-Shooter in einer rechteckigen Eis-Arena mit Eisblöcken als Deckung
 
   - Danach **6 s Pause**. Unter 35 % verpufft die Ladung (1 s Pause), Ausrutschen bricht das Laden ab. Nach einer Pause zählt erst **neues** Brüllen – einmal kurz still sein.
   - Beim Mikrofon zählt nur die Lautstärke als Zahl (wie beim Battle Cry geht kein Ton übers Netz). Push-to-Roar gilt auch hier.
+- **Power-ups:** Alle 8 s liegt ein Fundstück in der Arena (höchstens 3, je 15 s); wer in 40 Pixel Reichweite kommt, sammelt es ein. Erkennbar an Symbol, Farbe und Buchstabe. In der Lobby schaltet das Häkchen **Power-ups** alle ein/aus; in der Config lässt sich jeder Typ einzeln abschalten (`powerup_netzteil`, `powerup_pizza`, `powerup_schischa`).
+  - **Netzteil (N):** Der nächste Granatenwurf (rechte Maustaste) ist ein explodierendes PC-Netzteil – unabhängig von der Pause. Zünder 1,5 s, Radius 190, **60 Schaden in der Mitte → 25 am Rand**, starker Stoß. Getroffene haben 2 s **Kurzschluss**: keine Waffen, kein Brüllen.
+  - **Scharfe Pizza (P):** 6 s **Feuerspucken** statt Fisch (Kegel 170 Pixel, 50°, 3 Schaden alle 0,1 s, nicht durch Wände) und **Tempo ×1,3**.
+  - **Schischa (S):** Eine Rauchwolke (Radius 160, 8 s) am Fundort. Der Finder **heilt** darin 6 Leben pro Sekunde (höchstens bis 100); wer im Rauch steht, ist **von außen unsichtbar** (Bots zielen nicht auf ihn).
+  - Erneutes Einsammeln setzt die Dauer neu; verschiedene Power-ups wirken gleichzeitig.
 - **Hieb, Anker** funktionieren wie auf der Eisscholle.
 - **Ende:** Nach dem letzten Abschuss läuft die Runde noch 1 Sekunde weiter (ohne Schaden), dann kommt der Punktestand. Fallen die letzten beiden im selben Moment, ist es ein Unentschieden.
 
 **Punkte:** 3 für den Rundensieg, 1 für jeden Abschuss (wer den letzten Treffer setzt). Am Matchende zeigt die Statistik **Abschüsse** und **Schaden**. Siege und Punkte zählen wie gewohnt zur Abend-Wertung.
 
-Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Brüll-Super, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
+Alle Zahlen (Leben, Arenagröße, Frost, Kanone, Granate, Falle, Brüll-Super, Power-ups, Tempo) stehen in `config/spielmodi.cfg` im Abschnitt `[arena]`.
+
+## 6c. Spielmodus „Bauchrutsch-Rennen“
+
+Auf dem Bauch um die Wette: 2–12 Walrosse rutschen über eine geschlossene Eisstrecke mit Schneewänden. Ein Rennen ist eine Runde im Match. In der Lobby unter **Spielmodus** auswählen; dort stellt der Host auch die **Umläufe** ein (2, 3 oder 5, Standard 3 – ein Rennen dauert dann gut eine Minute), die **Strecke** (auch **Zufall**: jedes Rennen wird neu ausgelost) und das Häkchen **Hindernisse**.
+
+- **Steuerung:** wie immer – **WASD** sind Himmelsrichtungen, **Leertaste** der Sprint, **F** der Hieb, **Shift** der Anker. Die Kamera fährt mit dem eigenen Walross mit (mit etwas Vorausblick), dreht sich aber nicht. Unten rechts zeigt die **Minikarte** die Strecke und alle Walrosse (du bist der große Punkt).
+- **Start:** Im ersten Rennen stehen alle ausgelost in zwei Spalten hinter der Startlinie (Schachbrett). In den folgenden Rennen steht der Letzte des vorigen Rennens vorn.
+- **Wertung:** Oben links steht z. B. „Platz 2/5 · Umlauf 1/3 · 0:24“. Der Weg wird entlang der Strecke gemessen: Wer rückwärts fährt, verliert Weg („Falsche Richtung!“), Hin und Her über die Linie bringt nichts. „Letzter Umlauf!“ meldet sich einmal, sobald der Erste ihn beginnt.
+- **Ziel:** Wer nach allen Umläufen die Linie überfährt, steht danach auf der **Zielscholle** neben der Startgeraden und schaut zu; die Kamera folgt dem Besten, der noch fährt.
+- **Ende:** Sobald alle im Ziel sind, **25 Sekunden nach dem ersten Zieleinlauf** oder spätestens nach **180 Sekunden**. Ist dann noch niemand im Ziel, gewinnt der Führende. Wer geht, scheidet aus der Wertung aus.
+- **Wände:** Sie sind aus Schnee: Wer dagegen rutscht, prallt ab. Wer trotzdem hinausgerät, fällt ins Wasser (ohne Hindernisse: wird auf die Strecke zurückgesetzt).
+- **Battle Cry und Rammen:** Der Battle Cry wirkt hier noch wie auf der Eisscholle (Druckwelle). Ein Sprint-Treffer schubst nur halb so stark (300 statt 600).
+- **Bots** (`--bot`) fahren der Mittellinie nach und sprinten ab und zu auf den Geraden.
+
+**Strecken:**
+
+| Strecke | Charakter |
+|---|---|
+| **Gletscherring** | Einsteigerstrecke (rund 6900 px lang, 320 px breit), kein Wasser, dazu 2 Eisberge und 1 Fischschwarm |
+| **Robbenbucht** | breit (380 px), zwei offene Kanten zur Bucht, 2 Wasserlöcher, 3 Fischschwärme – hier wird geschubst |
+| **Eisbergpass** | schmal (280 px), S-Kurven, 5 Eisberge, 2 Blankeis-Stücke, 1 Schwarm – hier zählt Steuern |
+
+**Hindernisse** (Häkchen in der Lobby; aus = alle Wände zu, keine Eisberge, Löcher, Blankeis und Schwärme):
+
+- **Eisberge** sind feste Kreise: Man prallt ab.
+- **Offene Kanten** haben keine Wand; ab halber Breite + 10 px fällt man ins Wasser. **Wasserlöcher**: Mit der Mitte hinein heißt Sturz.
+- **Sturz:** Platscher wie auf der Eisscholle (Statistik zählt mit dem letzten Schubser, keine Punkte). Nach 1,5 s kommt das Walross auf der Mittellinie zurück, 100 px hinter der Sturzstelle (und weiter zurück, bis 60 px ringsum keine Gefahr liegt); der Weg wird auf diesen Punkt gesetzt. Wer im Wasser liegt, wird vom Schrei nicht getroffen. Nach dem Zieleinlauf, dem Rennende oder Verlassen des Spiels kommt niemand mehr zurück.
+- **Blankeis** ist sehr rutschig (Reibung 0,25 statt 0,6).
+- **Fischschwärme:** 9 Fische pendeln quer über die Bahn (überall gleich, aus der Rennzeit berechnet). Unter 60 px Abstand rutscht man 0,8 s lang aus – je Walross höchstens alle 2,5 s.
+- **Bots** fahren vor Eisberg oder Loch durch die breitere Lücke.
+
+**Schrei-Bremse:** Ein Battle Cry bremst alle, die im Rennen in Reichweite **vor** dir fahren (Grunzen 220 px / 0,8 s, Brüllen 320 px / 1,4 s, Urschrei 450 px / 2,0 s; Tempo ×0,7 / ×0,55 / ×0,4). Du selbst verlierst kein Tempo, der Schrei klingt nach 6 s wieder ab. Gebremste haben einen eisblauen Ring, danach sind sie 2,5 s immun; Sprint hilft dagegen. Die Werte stehen in [rennen] (schrei_*).
+
+**Punkte:** 5 / 3 / 2 / 1 für die Plätze 1–4. Wer zuerst **3 Rennen** gewinnt, gewinnt das Match (höchstens 5 Rennen). Am Matchende zeigt die Statistik **Rennsiege** und **Zieleinläufe**.
+
+Alle Zahlen (Umläufe, Punkte, Nachlauf, Zeitlimit, Fahrwerte) stehen in `config/spielmodi.cfg` im Abschnitt `[rennen]`; die Strecken samt Hindernissen sind reine Daten in `modes/rennen/race_tracks.gd` (Bauregeln dort im Kopf, `tests/test_rennen.gd` erzwingt sie).
 
 ## 6d. Spielmodus „Herde gegen Eisbär“
 
@@ -239,7 +285,7 @@ start "" %GODOT% --path . -- --profil=kalle --name=Kalle --join=127.0.0.1
 | --- | --- |
 | `--name=Horst` | Spielername |
 | `--host` | sofort hosten |
-| `--modus=arena` | nur mit `--host`: diesen Spielmodus wählen (ID aus `config/spielmodi.cfg`; ohne: der erste, also die Eisscholle) |
+| `--modus=arena` | nur mit `--host`: diesen Spielmodus wählen (`eisscholle`, `arena`, `rennen`, ID aus `config/spielmodi.cfg`; ohne: der erste, also die Eisscholle) |
 | `--join=IP` | sofort beitreten |
 | `--autostart=3` | Host startet das Match, sobald 3 Spieler da sind |
 | `--autostart-delay=30` | … aber erst 30 Sekunden danach |
@@ -277,8 +323,11 @@ rem Zufallsevents: Schalter, Takt 16–24 s, Orca/Schneesturm/Robben auf allen S
 rem Power-ups: Schalter, Auslegen auf allen Schollen, Einsammeln, alle vier Wirkungen, Ablauf nach 8 s
 %GODOT% --headless --path . -s res://tests/test_powerups.gd
 rem Arena: Startplätze für 2–12 Spieler, Fisch-Kanone (Treffer, Wände, Reichweite), Abschuss, Doppel-K.-o., Frostring, Bots, Zielen,
-rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle)
+rem        Brüll-Super (Ladetempo, Verwundbarkeit, Luftholen, Stufen, Verpuffen, kein doppelter Battle Cry, danach Eisscholle),
+rem        Robben-Granate und Eiszapfen-Falle (Flanke, Pausen, Schaden, Stoß, Höchstzahl, Lebensdauer, Löschen per Schallwelle, Rundenende)
 %GODOT% --headless --path . -s res://tests/test_arena.gd
+rem Rennen: Strecke und Startplätze für 2–12 Spieler, Umläufe, Plätze, Ziel, Nachlauf, Zeitlimit, Wände, Bot-Rennen, place_at, Schrei-Bremse, Hindernisse, drei Strecken, revive
+%GODOT% --headless --path . -s res://tests/test_rennen.gd
 rem Herde gegen Eisbär: Team-Sieg im Match, Haken im Kern, Feld und Startplätze für 2–12 Spieler, Rollen und Bärwerte,
 rem        jeder einmal Bär, Fangen, Fische, Ende (Herde/Bär), Verlassen, Wall hält, Bots (vorher einmal --headless --import)
 %GODOT% --headless --path . -s res://tests/test_eisbaer.gd
@@ -294,6 +343,14 @@ rem Bildvergleich: Walross ohne Skin sieht aus wie vorher, Foto sitzt richtig (b
 start "" %GODOT% --headless --path . -- --profil=horst --name=Horst --host --modus=arena --autostart=3 --bot --mode-set=siege_fuer_match:2,frost_ab:20.0 --quit=120
 start "" %GODOT% --headless --path . -- --profil=erna  --name=Erna  --join=127.0.0.1 --bot --quit=120
 start "" %GODOT% --headless --path . -- --profil=kalle --name=Kalle --join=127.0.0.1 --bot --quit=120
+```
+
+**Rennen mit Bots** (Host und zwei Clients ohne Fenster; alle drei schreiben dieselben `[Rennen]`-Zeilen):
+
+```bat
+start "" %GODOT% --headless --path . -- --profil=horst --name=Horst --host --modus=rennen --autostart=3 --bot --mode-set=umlaeufe:2,siege_fuer_match:1 --quit=200
+start "" %GODOT% --headless --path . -- --profil=erna  --name=Erna  --join=127.0.0.1 --bot --quit=200
+start "" %GODOT% --headless --path . -- --profil=kalle --name=Kalle --join=127.0.0.1 --bot --quit=200
 ```
 
 **Herde gegen Eisbär mit Bots** (alle drei schreiben dieselben `[Eisbaer]`-Zeilen):
@@ -341,6 +398,16 @@ chmod +x WalrossBattleCry.x86_64
 ./WalrossBattleCry.x86_64
 ```
 
+## Fertige Builds aus GitHub Actions
+
+Jeder Push auf `main` und jeder Pull Request baut automatisch (`.github/workflows/build.yml`) eine Windows- und eine Linux-Version – ganz ohne lokale Godot-Installation:
+
+- **Download:** GitHub → *Actions* → den Lauf öffnen → unten bei *Artifacts* `WalrossBattleCry-windows-<hash>` bzw. `WalrossBattleCry-linux-<hash>` (jeweils eine ZIP).
+- **Release erstellen:** Tag pushen, z. B. `git tag v0.1 && git push origin v0.1`. Der Workflow legt dann ein GitHub-Release mit beiden ZIPs an.
+- **Windows-SmartScreen:** Die `.exe` ist nicht signiert. Bei der Warnung „Der Computer wurde durch Windows geschützt“ auf **Weitere Informationen → Trotzdem ausführen** klicken.
+- **Linux:** Nach dem Entpacken ggf. `chmod +x WalrossBattleCry.x86_64`.
+- Die Godot-Version steht zentral in `GODOT_VERSION` in der Workflow-Datei.
+
 ## 9. Windows-Firewall
 
 Das Spiel nutzt **UDP-Port 24680** (Spiel) und **UDP-Port 24681** (Spiele im LAN finden).
@@ -361,7 +428,7 @@ sudo ufw allow 24680:24681/udp
 
 ## 10. Einstellungen anpassen
 
-**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone und Brüll-Super, Eisbär-Werte wie Rundenzeit, Fischziel und Bärstärke …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
+**Spielregeln** (Rundenzahl, Zeiten, Schollengröße, Arena-Werte wie Leben, Frost, Fisch-Kanone, Granate, Falle und Brüll-Super, Rennen-Werte wie Umläufe, Punkte und Fahrwerte, Eisbär-Werte wie Rundenzeit, Fischziel und Bärstärke …): `config/spielmodi.cfg`. Die Datei ist mit jedem Texteditor lesbar und kommentiert. Danach das Spiel neu starten. Es zählt die Datei des **Hosts** – er schickt die Einstellungen beim Start an alle.
 
 **Lobby-Optionen:** Mit `lobby_optionen` legt ein Modus fest, was der Host in der Lobby einstellen kann. Ein Eintrag mit `"werte"` wird eine Auswahlliste, ohne `"werte"` ein Häkchen; voreingestellt ist der gleichnamige Wert im Abschnitt (z. B. `scholle="klassisch"`, `zufallsevents=true`, `powerups=true`). Bei Exporten wird sie **ins Spiel eingebaut** – nach Änderungen also neu exportieren.
 
@@ -410,6 +477,12 @@ modes/
   eisscholle/         Spielmodus „Eisscholle“
     events/           Zufallsevents (Ablaufsteuerung, Orca, Schneesturm, Robbenparade)
     power_ups.gd      Power-up-Fische (Hering, Blubber-Schicht, Spikes, Megafon)
+  rennen/             Spielmodus „Bauchrutsch-Rennen“
+    race_tracks.gd    Strecken als reine Daten (Kontrollpunkte, Breite)
+    race_track.gd     Strecke: Linie, Abfragen, Zeichnung, Schneewände und Eisberge (Host)
+    race_hazards.gd   Hindernisse: Eisberge, Löcher, offene Kanten, Blankeis, Fischschwärme
+    race_progress.gd  Rennlogik: Weg, Umlauf, Platz, Ziel (ohne Szene testbar)
+    minimap.gd        Minikarte unten rechts
   eisbaer/            Spielmodus „Herde gegen Eisbär“
     snow_field.gd     Eisfeld (Schneewall, Eisblöcke, Startplätze, freie Punkte)
     fish_spots.gd     Zeichnet die Fische
@@ -417,8 +490,9 @@ modes/
     bear_overlay.gd   „EISBÄR“-Pfeil über dem Bären
   arena/              Spielmodus „Battle-Cry-Arena“
     arena_map.gd      Karte (16:9, Eisblöcke, Wände, Startplätze)
-    arena_weapons.gd  Fisch-Kanone (Schüsse, Treffer)
+    arena_weapons.gd  Fisch-Kanone, Robben-Granate, Eiszapfen-Falle
     arena_roar.gd     Brüll-Super (Laden, Verwundbarkeit, Schallwelle)
+    arena_power_ups.gd Power-ups (Netzteil, scharfe Pizza, Schischa)
     arena_overlay.gd  Lebensbalken, Frostring, Ladering, Fadenkreuz
 ui/                   Intro (Startszene), Hauptmenü/Lobby, Mikrofon-Bereich, Seite „Mein Walross“,
                       Siegerehrung (award_ceremony), Spieler-Porträt (player_portrait.gd)
@@ -441,15 +515,15 @@ tools/                Hilfsskripte (Sounds, Stimme und Musik erzeugen)
 
 Am Kern muss dafür **nichts** geändert werden:
 
-1. Ordner `modes/<id>/` anlegen, z. B. `modes/rennen/`.
-2. Darin eine Szene `rennen.tscn` mit einem Skript, das mit `extends GameMode` beginnt. Am einfachsten `modes/eisscholle/` kopieren und umbauen.
+1. Ordner `modes/<id>/` anlegen, z. B. `modes/beispiel/`.
+2. Darin eine Szene `beispiel.tscn` mit einem Skript, das mit `extends GameMode` beginnt. Am einfachsten `modes/eisscholle/` kopieren und umbauen.
 3. In `config/spielmodi.cfg` einen Abschnitt ergänzen:
 
    ```ini
-   [rennen]
-   name="Rennen"
+   [beispiel]
+   name="Beispiel"
    beschreibung="Kurze Beschreibung für die Lobby."
-   szene="res://modes/rennen/rennen.tscn"
+   szene="res://modes/beispiel/beispiel.tscn"
    siege_fuer_match=5
    ; optional: Einstellungen, die der Host in der Lobby wählt
    lobby_optionen=[{"key": "turbo", "name": "Turbo"}]
@@ -476,6 +550,8 @@ Was ein Modus tun muss, steht ausführlich in `core/match/game_mode.gd`:
 | `get_stat_columns()` | alle PCs | optional: eigene Spalten der Statistik am Matchende, z. B. `[["Abschüsse", "abschuesse"]]` |
 
 **Bausteine für Shooter-Modi:** Jede Eingabe enthält `aim` (Zielpunkt der Maus in Weltkoordinaten) und `fire` (linke Maustaste) – immer mit `input.get("fire", false)` lesen, Bots liefern sie nicht unbedingt. Mit `walrus.face_aim = true` schaut das Walross zum Zielpunkt, `walrus.knock_out()` lässt es ohne Wasser ausscheiden, `herd.splash_on_death = false` schaltet den Platscher dabei ab und `herd.bot_extra` ergänzt die Bot-Eingabe (z. B. Zielen). Vorbild: `modes/arena/`.
+
+**Bausteine für Rennmodi:** `walrus.place_at(pos, blick)` setzt ein Walross sofort an einen Ort (Tempo null, hält auch gegen die Physik), `herd.bot_driver` lässt die Bots nach eigener Logik fahren statt zu jagen, `continuous_cd` verhindert das Tunneln durch dünne Wände, `herd.cry_effect` (func(Schreier, Ziel, Stufe, Gegenschrei-Faktor)) und `herd.cry_radius` ersetzen die Druckwelle des Battle Cry, `walrus.revive(pos, blick)` holt ein ins Wasser gefallenes Walross zurück, `walrus.brake(dauer, faktor)` bremst ein Walross aus und `walrus.roar_slows = false` lässt das Brüllen kein Tempo kosten. Vorbild: `modes/rennen/`.
 
 **Bausteine für Team-Modi:** `walrus.mass_factor` macht ein Walross schwerer oder leichter, `walrus.painter` (`func(ci, w)`, auf allen PCs setzen) ersetzt seine Zeichnung und `herd.bot_driver` (`func(w) -> Dictionary`) steuert die Bots komplett – alle drei sind ungesetzt wie bisher. Vorbild: `modes/eisbaer/`.
 

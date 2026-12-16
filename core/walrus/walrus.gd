@@ -26,6 +26,9 @@ const FLAG_TUSK := 512
 const FLAG_BLUBBER := 1024
 const FLAG_SPIKES := 2048
 const FLAG_MEGAPHONE := 4096
+## Gebremst (Modus-Effekt, z. B. Schrei-Bremse im Rennen). 1024–4096 sind für
+## Power-ups belegt.
+const FLAG_BRAKED := 8192
 
 ## Power-up-Typen, die das Walross kennt (der Modus legt sie aus)
 const POWERUPS: PackedStringArray = ["hering", "blubber", "spikes", "megafon"]
@@ -127,6 +130,12 @@ var cry_cd := 0.0
 var blubber_time := 0.0
 var spikes_time := 0.0
 var megaphone := false
+## Aus: Brüllen kostet kein Tempo und keine Steuerung (Maul und Abklingzeit
+## bleiben). Der Modus setzt das nach dem Aufstellen.
+var roar_slows := true
+## Gebremst (brake): Restzeit und Faktor für Beschleunigung und Höchsttempo.
+var slow_time := 0.0
+var slow_factor := 1.0
 
 ## Nur auf Clients: zuletzt empfangener Zustand.
 var flags := FLAG_ALIVE
@@ -134,6 +143,9 @@ var flags := FLAG_ALIVE
 var velocity_estimate := Vector2.ZERO
 
 var _is_authority := true
+## Kollisionsebenen vom Start – revive() stellt sie wieder her
+var _start_layer := 1
+var _start_mask := 1
 var _prev_flags := FLAG_ALIVE
 var _target_position := Vector2.ZERO
 var _target_facing := 0.0
@@ -155,6 +167,8 @@ func _ready() -> void:
 	_name_label.text = display_name
 	_name_label.add_theme_color_override("font_color", color)
 	_target_position = position
+	_start_layer = collision_layer
+	_start_mask = collision_mask
 	if not _is_authority:
 		# Clients: Körper ganz aus der Physik-Welt nehmen. Sonst schreibt die
 		# Physik-Engine die alte Position immer wieder zurück und das Walross
@@ -188,7 +202,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_timers(delta)
 	var input: Dictionary = InputSync.get_input(peer_id) if controls_enabled else InputSync.EMPTY_INPUT
-	var can_act := controls_enabled and anchor_time <= 0.0 and roar_time <= 0.0 and slip_time <= 0.0
+	var can_act := controls_enabled and anchor_time <= 0.0 and (roar_time <= 0.0 or not roar_slows) and slip_time <= 0.0
 
 	# Rutschen (die Kraft kommt unten, nach den Körperwerten)
 	var dir: Vector2 = input["dir"] if can_act else Vector2.ZERO
@@ -214,22 +228,26 @@ func _physics_process(delta: float) -> void:
 		var v := linear_velocity.move_toward(target, spikes_accel * delta)
 		apply_central_impulse((v - linear_velocity) * mass)
 		return
+	var braked := slow_time > 0.0
+	var accel := acceleration * (slow_factor if braked else 1.0)
+	var top_speed := max_speed * (slow_factor if braked else 1.0)
 	if can_act and dir.length() > 0.1:
-		apply_central_force(dir.normalized() * acceleration * mass)
+		apply_central_force(dir.normalized() * accel * mass)
 	# Reibung relativ zum Eis: Die Dämpfung bremst zur Eis-Geschwindigkeit hin
 	apply_central_force(ice_velocity * linear_damp * mass)
 	apply_central_force(wind * ice_damp * friction_factor * mass)
 
 	# Höchstgeschwindigkeit sanft begrenzen (Sprint und Stöße dürfen schneller sein)
 	var speed := linear_velocity.length()
-	if speed > max_speed and sprint_time <= 0.0 and can_act:
-		linear_velocity = linear_velocity.normalized() * lerpf(speed, max_speed, 3.0 * delta)
+	if speed > top_speed and sprint_time <= 0.0 and can_act:
+		linear_velocity = linear_velocity.normalized() * lerpf(speed, top_speed, 3.0 * delta)
 
 
 func _tick_timers(delta: float) -> void:
 	sprint_time = maxf(sprint_time - delta, 0.0)
 	anchor_time = maxf(anchor_time - delta, 0.0)
 	roar_time = maxf(roar_time - delta, 0.0)
+	slow_time = maxf(slow_time - delta, 0.0)
 	slip_time = maxf(slip_time - delta, 0.0)
 	tusk_time = maxf(tusk_time - delta, 0.0)
 	sprint_cd = maxf(sprint_cd - delta, 0.0)
@@ -350,11 +368,28 @@ func start_roar() -> void:
 	roar_time = roar_freeze
 	cry_cd = cry_cooldown
 	last_cry_time = Time.get_ticks_msec() / 1000.0
-	linear_velocity *= 0.2
+	if roar_slows:
+		linear_velocity *= 0.2
 
 
 func can_battle_cry() -> bool:
 	return alive and controls_enabled and cry_cd <= 0.0
+
+
+## Host: ausbremsen. Das Tempo sinkt einmal um `factor`; solange `duration`
+## läuft, gelten Beschleunigung und Höchsttempo mal `factor`. Sprint bleibt
+## erlaubt. Läuft schon eine Bremsung, gilt die stärkere (kleinerer Faktor)
+## und die längere Restzeit.
+func brake(duration: float, factor: float) -> void:
+	if not alive or duration <= 0.0:
+		return
+	if slow_time > 0.0:
+		slow_factor = minf(slow_factor, factor)
+		slow_time = maxf(slow_time, duration)
+	else:
+		slow_factor = factor
+		slow_time = duration
+	linear_velocity *= factor
 
 
 ## Ausrutschen (z. B. auf einem Fisch): kurz keine Kontrolle, kreiselt.
@@ -401,9 +436,45 @@ func clear_powerups() -> void:
 	megaphone = false
 
 
+## Host: sofort an einen Ort setzen, Tempo null (z. B. Startaufstellung oder
+## Zielscholle im Rennen). Der Physik-Zustand wird direkt gesetzt, sonst
+## überschreibt die Physik-Engine die neue Position wieder.
+func place_at(pos: Vector2, new_facing: float) -> void:
+	position = pos
+	facing = new_facing
+	_target_position = pos
+	_target_facing = new_facing
+	linear_velocity = Vector2.ZERO
+	var body := get_rid()
+	PhysicsServer2D.body_set_state(body, PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, pos))
+	PhysicsServer2D.body_set_state(body, PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, Vector2.ZERO)
+
+
 ## Host: Das Walross ist ins Wasser gefallen.
 func fall_into_water() -> void:
 	knock_out()
+
+
+## Host: Gegenstück zu fall_into_water(): zurück ins Spiel an einem Ort (z. B.
+## auf die Rennstrecke). Alle Zustände und Zeiten sind weg, die Steuerung
+## schaltet der Modus selbst wieder an.
+func revive(pos: Vector2, new_facing: float) -> void:
+	if alive:
+		return
+	freeze = false
+	collision_layer = _start_layer
+	collision_mask = _start_mask
+	place_at(pos, new_facing)
+	sprint_time = 0.0
+	anchor_time = 0.0
+	roar_time = 0.0
+	slip_time = 0.0
+	tusk_time = 0.0
+	slow_time = 0.0
+	slow_factor = 1.0
+	last_touched_by = 0
+	alive = true
+	_on_alive_changed()
 
 
 ## Host: Das Walross scheidet aus (ins Wasser gefallen, abgeschossen …).
@@ -438,6 +509,7 @@ func get_flags() -> int:
 	if blubber_time > 0.0: f |= FLAG_BLUBBER
 	if spikes_time > 0.0: f |= FLAG_SPIKES
 	if megaphone: f |= FLAG_MEGAPHONE
+	if slow_time > 0.0: f |= FLAG_BRAKED
 	return f
 
 
@@ -449,6 +521,8 @@ func apply_snapshot(pos: Vector2, new_facing: float, new_flags: int) -> void:
 	flags = new_flags
 	alive = flags & FLAG_ALIVE != 0
 	if was_alive != alive:
+		if alive:
+			position = pos # wiedergekommen: direkt hin, nicht dorthin gleiten
 		_on_alive_changed()
 
 
@@ -482,6 +556,8 @@ func _play_state_sounds() -> void:
 		Sfx.play("anker", -6.0)
 	if started & FLAG_SLIP:
 		Sfx.play("rutschen")
+	if started & FLAG_BRAKED:
+		Sfx.play("bremse", -4.0)
 
 
 func _on_alive_changed() -> void:
